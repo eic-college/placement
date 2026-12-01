@@ -53,6 +53,14 @@ textarea{min-height:150px;resize:vertical}
 .verified strong{display:block}
 .verified span{font-size:14px;color:#2f5d55}
 .week-place{margin:8px 0 0;font-size:14px;color:#3b4254}
+.place-choice{border:0;margin:14px 0 0;padding:0}
+.place-choice legend{font-weight:700;margin:0 0 8px;padding:0}
+.place-opt{display:flex;gap:10px;align-items:flex-start;border:1px solid #cfd5e3;border-radius:10px;padding:12px 14px;margin:0 0 8px;cursor:pointer;background:#fff}
+.place-opt input{margin-top:3px;width:18px;height:18px;flex:none}
+.place-opt.on{border-color:#060c2c;box-shadow:0 0 0 2px rgba(6,12,44,.15)}
+.place-opt b{display:block}
+.place-opt span{font-size:14px;color:#3b4254}
+.place-tip{font-size:13px;color:#5b6476;margin:2px 0 0}
 .week-range{display:inline-block;margin-top:8px;background:#e8ebf5;color:#060c2c;border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
@@ -196,6 +204,13 @@ window.google = { script: { run: (function () {
         <p class="field-error" id="last-worked-error" hidden></p>
         <span class="week-range" id="week-range" hidden></span>
         <p class="week-place" id="week-place" hidden></p></div>
+    </div>
+    <fieldset class="place-choice" id="place-choice" hidden>
+      <legend>Which placement is this week for?</legend>
+      <div id="place-options"></div>
+      <p class="place-tip">We picked the placement for these dates. If this week was at your other placement (for example a facility week you did not submit yet), choose it here.</p>
+    </fieldset>
+    <div>
     </div>
     <div id="zero-area" class="row-gap" hidden>
       <div class="field"><label for="zero-reason">Reason for Zero Placement Hours</label>
@@ -365,16 +380,11 @@ function eiccPortalCheck_(raw, options) {
 
   const dateOk = Boolean(eiccPortalDate_(lastWorkedDate));
   if (!dateOk) add('lastWorkedDate', 'Enter the date of the last day you worked.');
-  // With a known placement start date the week number is worked out from the dates
-  // (facility and community weeks count on from the same start); otherwise the student picks it.
-  const startDate = options && eiccPortalDate_(String(options.startDate || '')) ? String(options.startDate) : '';
-  if (startDate) {
-    weekNumber = dateOk ? eiccPortalWeekFrom_(startDate, lastWorkedDate) : 0;
-    if (dateOk && weekNumber < 1) {
-      add('lastWorkedDate', `This date is before your placement started (week of ${eiccPortalMonday_(startDate)}). Check the date, or contact EICC if your start date is wrong.`);
-    } else if (dateOk && weekNumber > EICC_PORTAL_LIMITS.maxWeek) {
-      add('lastWorkedDate', 'This date is too far after your placement started. Check the date.');
-    }
+  // options.weeks: the student's reported weeks ([{ weekStart, number }]). When given, the week
+  // number is worked out (the student's Nth worked week, in date order) and their pick is ignored.
+  if (options && Array.isArray(options.weeks)) {
+    weekNumber = dateOk ? eiccPortalNextWeekNumber_(options.weeks, eiccPortalMonday_(lastWorkedDate)) : 1;
+    if (weekNumber > EICC_PORTAL_LIMITS.maxWeek) add('lastWorkedDate', 'Too many weeks have been reported. Please contact EICC.');
   } else if (raw.weekNumber === '' || raw.weekNumber == null || !Number.isInteger(weekNumber) ||
       weekNumber < 1 || weekNumber > EICC_PORTAL_LIMITS.maxWeek) {
     add('weekNumber', 'Select your placement week number.');
@@ -436,10 +446,22 @@ function eiccPortalCheck_(raw, options) {
     declaration: true, signature
   }};
 }
-function eiccPortalWeekFrom_(startIso, dateIso) {
-  const a = eiccPortalDate_(eiccPortalMonday_(startIso)), b = eiccPortalDate_(eiccPortalMonday_(dateIso));
-  if (!a || !b) return 0;
-  return Math.round((b.getTime() - a.getTime()) / (7 * 864e5)) + 1;
+function eiccPortalWeekNumbers_(weeks) {
+  const order = (weeks || []).map((w, i) => ({ w, i }))
+    .sort((a, b) => (a.w.weekStart < b.w.weekStart ? -1 : a.w.weekStart > b.w.weekStart ? 1 : a.i - b.i));
+  const out = [];
+  let max = 0;
+  order.forEach(x => {
+    const fixed = Number(x.w.number);
+    const n = Number.isInteger(fixed) && fixed >= 1 ? fixed : max + 1;
+    out[x.i] = n;
+    if (n > max) max = n;
+  });
+  return out;
+}
+function eiccPortalNextWeekNumber_(weeks, weekStart) {
+  const before = (weeks || []).filter(w => w.weekStart < weekStart);
+  return eiccPortalWeekNumbers_(before).reduce((m, n) => Math.max(m, n), 0) + 1;
 }
 function eiccPortalPlacementForWeek_(placements, weekStart) {
   const list = (placements || []).filter(p => eiccPortalDate_(String(p.start || '')))
@@ -449,10 +471,10 @@ function eiccPortalPlacementForWeek_(placements, weekStart) {
   const started = list.filter(p => p.start <= weekEnd);
   return started.length ? started[started.length - 1] : list[0];
 }
-function eiccPortalStartDate_(placements, batchStart) {
-  const starts = (placements || []).map(p => String(p.start || '')).filter(s => eiccPortalDate_(s)).sort();
-  if (starts.length) return starts[0];
-  return eiccPortalDate_(String(batchStart || '')) ? String(batchStart) : '';
+function eiccPortalPlacementOfType_(placements, type, weekStart) {
+  const t = String(type || '').trim().toLowerCase();
+  const list = (placements || []).filter(p => String(p.type || '').trim().toLowerCase() === t);
+  return t && list.length ? eiccPortalPlacementForWeek_(list, weekStart) : null;
 }
 </script>
 <script>
@@ -466,7 +488,7 @@ function eiccPortalStartDate_(placements, batchStart) {
     zeroHoursReason:'zero-reason-error', weeklySummary:'weekly-summary-error', declaration:'declaration-error', signature:'signature-error', shifts:'shifts-error' };
   var st = { batchId: $('batch-id').value || new URLSearchParams(location.search).get('batch') || '', today: localToday(), session: null, identity: null, resigned: false, taken: {}, touched: {}, attempted: false,
     busy: false, requestId: newId(), receipt: null, dirty: false, corrections: [], correction: null,
-    startDate: '', placements: [] };
+    numbered: [], placements: [], placeChoice: '', placeWeek: '' };
   var WEEK_MESSAGES = {
     RECORDED: 'You have already submitted the week of {w}. Contact EICC if it needs a correction.',
     PROCESSING: 'Your log for the week of {w} was already received and is being processed.',
@@ -540,25 +562,35 @@ function eiccPortalStartDate_(placements, batchStart) {
       zeroHoursReason: $('zero-reason').value,
       declaration: $('declaration').checked,
       signature: $('signature').value,
-      correctionOf: st.correction ? st.correction.recordId : ''
+      correctionOf: st.correction ? st.correction.recordId : '',
+      placementType: hasChoice() ? st.placeChoice : ''
     };
   }
-  // With a placement start date the week number is counted automatically (facility and community continue the same count).
-  function useStart(lastWorked) {
-    if (!st.startDate) return '';
-    var ws = eiccPortalDate_(lastWorked) ? eiccPortalMonday_(lastWorked) : '';
-    if (st.correction && ws && eiccPortalWeekFrom_(st.startDate, ws) < 1) return ''; // an old week before the start keeps its number
-    return st.startDate;
+  // Week numbers count the weeks the student reported, in date order (worked out, not picked).
+  function countedWeeks() {
+    var id = st.correction ? st.correction.recordId : '';
+    return st.numbered.filter(function (w) { return !id || w.recordId !== id; });
   }
   function autoWeek() {
-    var d = $('last-worked').value, start = useStart(d);
-    if (!start || !eiccPortalDate_(d)) return 0;
-    var n = eiccPortalWeekFrom_(start, d);
-    return n >= 1 ? n : 0;
+    var d = $('last-worked').value;
+    if (!st.session || !eiccPortalDate_(d)) return 0;
+    return eiccPortalNextWeekNumber_(countedWeeks(), eiccPortalMonday_(d));
+  }
+  // Facility / Community choice: only when the student has both kinds of placement.
+  function types() {
+    var seen = [];
+    st.placements.forEach(function (p) { if (p.type && seen.indexOf(p.type) < 0) seen.push(p.type); });
+    return seen;
+  }
+  function hasChoice() { return types().length > 1; }
+  function chosenPlacement(weekStart) {
+    if (!weekStart) return null;
+    if (hasChoice() && st.placeChoice) return eiccPortalPlacementOfType_(st.placements, st.placeChoice, weekStart);
+    return eiccPortalPlacementForWeek_(st.placements, weekStart);
   }
   function validate() {
     var p = payload();
-    var result = eiccPortalCheck_(p, { today: st.today, startDate: useStart(p.lastWorkedDate) });
+    var result = eiccPortalCheck_(p, st.session ? { today: st.today, weeks: countedWeeks() } : { today: st.today });
     var weekStart = eiccPortalDate_(p.lastWorkedDate) ? eiccPortalMonday_(p.lastWorkedDate) : '';
     if (st.correction && weekStart && weekStart !== st.correction.weekStart) {
       result.errors.push({ field: 'lastWorkedDate', message: 'A correction must stay in the week of ' + fmtDate(st.correction.weekStart) + '.' });
@@ -580,10 +612,32 @@ function eiccPortalStartDate_(placements, batchStart) {
     $('week-range').hidden = !v.weekStart;
     var n = v.weekStart ? autoWeek() : 0;
     if (v.weekStart) $('week-range').textContent = (n ? 'Week ' + n + ': ' : 'Week of ') + fmtDate(v.weekStart) + ' – ' + fmtDate(eiccPortalAddDays_(v.weekStart, 6), { year: 'numeric' });
-    var place = v.weekStart ? eiccPortalPlacementForWeek_(st.placements, v.weekStart) : null;
+    // a new week suggests the placement for its dates; the student can change it
+    if (v.weekStart !== st.placeWeek) {
+      st.placeWeek = v.weekStart;
+      var byDate = v.weekStart ? eiccPortalPlacementForWeek_(st.placements, v.weekStart) : null;
+      st.placeChoice = byDate ? byDate.type : '';
+    }
+    $('place-choice').hidden = !(hasChoice() && v.weekStart);
+    if (hasChoice() && v.weekStart) {
+      var key = types().map(function (t) { var p = eiccPortalPlacementOfType_(st.placements, t, v.weekStart); return [t, p.site, p.preceptor, st.placeChoice === t].join('|'); }).join('||');
+      var box = $('place-options');
+      if (box.getAttribute('data-key') !== key) {
+        box.setAttribute('data-key', key); box.textContent = '';
+        types().forEach(function (t) {
+          var p = eiccPortalPlacementOfType_(st.placements, t, v.weekStart);
+          var label = document.createElement('label'); label.className = 'place-opt' + (st.placeChoice === t ? ' on' : '');
+          var input = document.createElement('input'); input.type = 'radio'; input.name = 'place-type'; input.value = t; input.checked = st.placeChoice === t;
+          var text = document.createElement('div'), b = document.createElement('b'), span = document.createElement('span');
+          b.textContent = t + ' placement'; span.textContent = p.site + ' · Preceptor: ' + p.preceptor;
+          text.appendChild(b); text.appendChild(span); label.appendChild(input); label.appendChild(text); box.appendChild(label);
+        });
+      }
+    }
+    var place = chosenPlacement(v.weekStart);
     $('week-place').hidden = !place;
-    if (place) $('week-place').textContent = (place.type ? place.type + ' placement: ' : 'Placement: ') + place.site + '. This week goes to ' + place.preceptor + ' to sign.';
-    $('week-number-field').hidden = Boolean(st.startDate);
+    if (place) $('week-place').textContent = 'This week goes to ' + place.preceptor + ' (' + place.site + ') to sign.';
+    $('week-number-field').hidden = Boolean(st.session);
     DAYS.forEach(function (_, i) {
       $('date-' + i).textContent = v.weekStart ? fmtDate(eiccPortalAddDays_(v.weekStart, i)) : '';
       var s = eiccPortalShift_(p.shifts[i].start, p.shifts[i].end);
@@ -638,6 +692,7 @@ function eiccPortalStartDate_(placements, batchStart) {
   var form = $('placement-form');
   form.addEventListener('input', function () { st.dirty = true; hideReview(); render(); });
   form.addEventListener('change', function (ev) {
+    if (ev.target.name === 'place-type') { st.placeChoice = ev.target.value; render(); return; }
     var id = ev.target.id;
     Object.keys(FIELD_INPUT).forEach(function (f) { if (FIELD_INPUT[f] === id) st.touched[f] = true; });
     if (id === 'zero-week' || id === 'week-number') st.touched.lastWorkedDate = st.touched.lastWorkedDate || Boolean($('last-worked').value);
@@ -671,7 +726,7 @@ function eiccPortalStartDate_(placements, batchStart) {
   }
   function signedIn(r, id) {
     st.session = r.sessionToken; st.identity = id; st.taken = r.takenWeeks || {}; st.corrections = r.corrections || [];
-    st.startDate = r.startDate || ''; st.placements = r.placements || [];
+    st.numbered = r.numberedWeeks || []; st.placements = r.placements || []; st.placeWeek = '';
     renderCorrections();
     $('v-name').textContent = r.studentName;
     $('v-detail').textContent = id.email + ' · ' + r.placementSite + ' · Supervisor: ' + r.supervisorName;
@@ -730,7 +785,7 @@ function eiccPortalStartDate_(placements, batchStart) {
     $('declaration').checked = false; $('signature').value = '';
     $('correction-text').textContent = 'You are correcting the week of ' + fmtDate(c.weekStart) + '. Change the entries your supervisor mentioned, then sign and submit again.';
     $('correction-banner').hidden = false;
-    hideReview(); render(); (st.startDate ? $('last-worked') : $('week-number')).focus();
+    hideReview(); render(); (st.session ? $('last-worked') : $('week-number')).focus();
   }
   function endCorrection() { st.correction = null; $('correction-banner').hidden = true; }
   $('cancel-correction').addEventListener('click', function () { endCorrection(); render(); });
@@ -763,8 +818,8 @@ function eiccPortalStartDate_(placements, batchStart) {
     if (errors.length) { $('error-summary').focus(); return; }
     var d = v.data, days = d.shifts.filter(function (s) { return s.minutes > 0; });
     var rows = st.correction ? [['Type', 'Correction Requested by Your Supervisor']] : [];
-    var goesTo = eiccPortalPlacementForWeek_(st.placements, d.weekStart);
-    if (goesTo) rows.push(['Goes To', goesTo.preceptor + ' (' + goesTo.site + ')']);
+    var goesTo = chosenPlacement(d.weekStart);
+    if (goesTo) rows.push(['Placement', (goesTo.type ? goesTo.type + ': ' : '') + goesTo.site + ', preceptor ' + goesTo.preceptor]);
     rows = rows.concat([['Week', 'Week ' + d.weekNumber + ' (' + fmtDate(d.weekStart) + ' – ' + fmtDate(d.weekEnd, { year: 'numeric' }) + ')'],
       ['Last Day Worked', fmtDate(d.lastWorkedDate, { weekday: 'long', year: 'numeric' })],
       ['Total Hours', d.zeroHourWeek ? 'No hours this week' : eiccPortalDuration_(d.totalMinutes) + ' over ' + days.length + ' day' + (days.length === 1 ? '' : 's')]]);
@@ -816,6 +871,7 @@ function eiccPortalStartDate_(placements, batchStart) {
   });
   function done(r, weekStart) {
     st.receipt = r; st.taken[weekStart] = 'PROCESSING';
+    if (!st.correction && !st.numbered.some(function (w) { return w.weekStart === weekStart; })) st.numbered.push({ weekStart: weekStart, number: null, recordId: '' });
     if (st.correction) {
       var done = st.correction.recordId;
       st.corrections = st.corrections.filter(function (c) { return c.recordId !== done; });
@@ -844,7 +900,7 @@ function eiccPortalStartDate_(placements, batchStart) {
     DAYS.forEach(function (_, i) { $('start-' + i).value = ''; $('end-' + i).value = ''; });
     $('zero-week').checked = false; $('declaration').checked = false;
     $('log-fields').disabled = false; $('done').hidden = true; $('submit-actions').hidden = false; $('error-summary').hidden = true;
-    render(); (st.startDate ? $('last-worked') : $('week-number')).focus();
+    render(); (st.session ? $('last-worked') : $('week-number')).focus();
   });
 
   /* ---------- start ---------- */

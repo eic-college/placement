@@ -148,6 +148,18 @@ textarea.input{height:auto;min-height:84px;padding:9px 12px;resize:vertical}
 .foot-note{font-size:12px;color:var(--text-3);padding:0 16px 14px;margin:0}
 .warn-line{font-size:12px;color:#8a5a00;margin-top:2px}
 select.input{appearance:auto}
+.modal.wide{max-width:760px}
+.rep-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 18px;margin:0 0 16px}
+.rep-head dt{font-size:12px;color:var(--text-2)}.rep-head dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
+.rep-sec{font-size:13px;font-weight:600;margin:18px 0 8px;color:var(--text)}
+.rep-text{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line-2);border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.rep-table{width:100%;border-collapse:collapse;font-size:14px}
+.rep-table th{font-size:12px;font-weight:600;color:var(--text-2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.rep-table td{padding:7px 8px;border-bottom:1px solid var(--line-2)}
+.rep-table .r{text-align:right}
+.rep-table tfoot td{font-weight:600;border-bottom:0}
+.rep-wait{display:flex;align-items:center;gap:12px;padding:30px 0;color:var(--text-2)}
+.rep-wait .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--brand);animation:spin .8s linear infinite}
 .notes{padding:12px 16px 16px;white-space:pre-wrap;color:var(--text-2);font-size:13px}
 .banner{border:1px solid var(--line);background:#fff;border-radius:var(--radius);padding:10px 14px;margin:0 0 16px;color:var(--text-2)}
 .banner b{color:var(--text)}
@@ -516,8 +528,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" id="student-link" readonly value="' + esc(o.studentLink) + '" style="flex:1;min-width:220px">' +
       '<button type="button" class="btn sec" id="copy-link">Copy link</button></div></div></div>' +
       '<div class="card" style="margin-top:16px"><div class="section-title">Placement start date</div><div style="padding:14px 16px">' +
-      '<p class="note">Week 1 is the week this date falls in. Week numbers then count on by the calendar through facility and community placements, ' +
-      'so students no longer pick a week number. A student with their own placement dates counts from their own first start date.</p>' +
+      '<p class="note">The date this batch\'s facility placements start. It is used as the start of a student\'s facility placement when you add ' +
+      'their community placement. (Week numbers are counted automatically: each student\'s weeks are numbered in the order they worked them.)</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" type="date" id="start-date" value="' + esc(o.startDate || '') + '" style="max-width:220px">' +
       '<button type="button" class="btn" id="save-start">Save date</button></div></div></div>';
     $('save-start').onclick = function () {
@@ -537,10 +549,10 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
   /* ---------- modal ---------- */
   function modal(opts) {
     var back = document.createElement('div'); back.className = 'backdrop';
-    back.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-h"><form id="m-form" novalidate>' +
+    back.innerHTML = '<div class="modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true" aria-labelledby="m-h"><form id="m-form" novalidate>' +
       '<div class="mh"><h2 id="m-h">' + esc(opts.title) + '</h2></div><div class="mb">' + opts.body + '<p class="err" id="m-err" role="alert" hidden></p></div>' +
-      '<div class="mf"><button type="button" class="btn sec" id="m-cancel">Cancel</button>' +
-      '<button type="submit" class="btn' + (opts.danger ? ' danger' : '') + '" id="m-ok">' + esc(opts.ok) + '</button></div></form></div>';
+      '<div class="mf"><button type="button" class="btn sec" id="m-cancel">' + (opts.info ? 'Close' : 'Cancel') + '</button>' +
+      (opts.info ? '' : '<button type="submit" class="btn' + (opts.danger ? ' danger' : '') + '" id="m-ok">' + esc(opts.ok) + '</button>') + '</div></form></div>';
     document.body.appendChild(back);
     var close = function () { back.remove(); document.removeEventListener('keydown', onKey); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
@@ -549,6 +561,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     back.querySelector('#m-cancel').onclick = close;
     back.querySelector('#m-form').onsubmit = function (e) {
       e.preventDefault();
+      if (opts.info) return;
       var ok = back.querySelector('#m-ok'), err = back.querySelector('#m-err');
       ok.disabled = true; ok.innerHTML = '<span class="spin" aria-hidden="true"></span>Working, please wait…'; err.hidden = true;
       Promise.resolve().then(opts.onOk).then(close, function (x) {
@@ -557,7 +570,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         err.textContent = (x && x.message) || String(x); err.hidden = false;
       });
     };
-    (back.querySelector('input,textarea') || back.querySelector('#m-ok')).focus();
+    (back.querySelector('input,textarea') || back.querySelector('#m-ok') || back.querySelector('#m-cancel')).focus();
     return back;
   }
   function field(id, label, value, type, help) {
@@ -592,7 +605,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         field('a-name', 'Full name', '') + field('a-email', 'Email', '', 'email') + field('a-id', 'Student ID', '') +
         choice('a-type', 'Placement type', 'Facility', TYPES) +
         field('a-site', 'Placement / facility', '') + field('a-pname', 'Preceptor name', '') + field('a-pemail', 'Preceptor email', '', 'email') +
-        field('a-start', 'Placement start date', (state.overview && state.overview.startDate) || '', 'date', 'Week 1 is the week of this date.'),
+        field('a-start', 'Placement start date', (state.overview && state.overview.startDate) || '', 'date'),
       onOk: function () {
         return call('addStudent', state.batch, { name: val('a-name'), email: val('a-email'), studentId: val('a-id'), site: val('a-site'),
           preceptorName: val('a-pname'), preceptorEmail: val('a-pemail'), type: val('a-type'), start: val('a-start') }).then(function (o) {
@@ -612,13 +625,16 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     html += '<div class="split"><div class="card"><div class="section-title">Weekly reports</div>' + (s.weeks.length ?
       '<table class="table stack"><thead><tr><th>Week</th><th class="r">Hours</th><th>Status</th><th>Preceptor comments</th><th></th></tr></thead><tbody>' +
       s.weeks.map(function (w) {
-        return '<tr><td data-l="Week"><div class="strong">Week ' + esc(w.week) + '</div><div class="muted">' + esc(w.dates) + '</div></td>' +
+        return '<tr><td data-l="Week"><div class="strong">Week ' + esc(w.week) + '</div><div class="muted">' + esc(w.dates) + '</div>' +
+          (w.placementType ? '<div class="muted">' + esc(w.placementType) + '</div>' : '') + (w.weekFixed ? '<div class="muted">Number set by staff</div>' : '') + '</td>' +
           '<td data-l="Hours" class="r num">' + esc(w.hours) + (w.signedHours !== '' && w.signedHours !== w.hours ? '<div class="muted">signed ' + esc(w.signedHours) + '</div>' : '') + '</td>' +
           '<td data-l="Status"><span class="status ' + w.state + '">' + esc(w.status) + '</span><div class="muted">' + esc(w.signedOn ? w.preceptor + ', ' + w.signedOn : w.preceptor) + '</div>' +
           (w.otherPreceptor ? '<div class="warn-line">Signed by a different preceptor than this week\'s placement (' + esc(w.otherPreceptor) + ').</div>' : '') + '</td>' +
           '<td data-l="Comments">' + (w.comments ? esc(w.comments) : '<span class="faint">—</span>') + '</td>' +
-          '<td data-l="" class="r">' + (w.hasPdf ? '<button type="button" class="btn sec sm" data-pdf="' + esc(w.recordId) + '">View PDF</button>' :
-            w.pdfPending ? '<span class="muted">PDF being updated, check back in a few minutes</span>' : '') + '</td></tr>';
+          '<td data-l="" class="r"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">' +
+            '<button type="button" class="btn sec sm" data-report="' + esc(w.recordId) + '">View report</button>' +
+            (w.hasPdf ? '<button type="button" class="btn sec sm" data-pdf="' + esc(w.recordId) + '">View PDF</button>' : '') + '</div>' +
+            (w.pdfPending ? '<div class="muted">PDF being updated, check back in a few minutes</div>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>' : '<div class="empty"><b>No reports yet</b>Weeks appear here once the student submits them.</div>') + '</div>';
     html += '<div style="display:grid;gap:16px"><div class="card"><div class="section-title">Details</div><dl class="dl">' +
       '<div><dt>Email</dt><dd>' + esc(s.email) + '</dd></div><div><dt>Student ID</dt><dd>' + esc(s.id) + '</dd></div>' +
@@ -633,6 +649,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
     all('[data-pdf]').forEach(function (b) { b.onclick = function () { openPdf(b); }; });
+    all('[data-report]').forEach(function (b) { b.onclick = function () { showReport(b.getAttribute('data-report')); }; });
   }
   function placementsCard(s) {
     var head = '<div class="section-title">Placements</div>';
@@ -650,7 +667,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         '<div class="row-actions"><button type="button" class="btn sec sm" data-edit-pl="' + i + '">Edit</button>' +
         (s.placements.length > 1 ? '<button type="button" class="btn sec sm" data-remove-pl="' + i + '">Remove</button>' : '') + '</div></li>';
     }).join('') + '</ul>' +
-      (s.startDate ? '<p class="foot-note">Week 1 is the week of ' + esc(s.placements[0].startLabel) + '. Weeks count on through every placement.</p>' : '') + '</div>';
+      '<p class="foot-note">Week numbers count the weeks the student worked, in date order, through facility and community. ' +
+      'Students choose Facility or Community on the form for each week.</p></div>';
   }
   function placementSummary(r) {
     var parts = [];
@@ -691,6 +709,62 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         return call('removePlacement', state.batch, s.name, p.row)
           .then(function (out) { state.overview = null; renderStudent(out.student); toast(('Placement removed. ' + placementSummary(out.result)).trim()); });
       } });
+  }
+  function showReport(recordId) {
+    var m = modal({ title: 'Weekly report', info: true, wide: true,
+      body: '<div class="rep-wait" id="rep-body"><span class="spin" aria-hidden="true"></span>Loading the report, please wait…</div>' });
+    call('report', state.batch, recordId).then(function (r) {
+      var box = m.querySelector('#rep-body');
+      if (!box) return; // closed while loading
+      m.querySelector('#m-h').textContent = r.student + ': Week ' + r.week;
+      var kv = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>'; };
+      var html = '<dl class="rep-head">' +
+        kv('Week', esc('Week ' + r.week) + '<div class="muted">' + esc(r.dates) + '</div>') +
+        kv('Status', '<span class="status ' + r.state + '">' + esc(r.status) + '</span>') +
+        kv('Placement', (r.placementType ? esc(r.placementType) + ': ' : '') + esc(r.site)) +
+        kv('Preceptor', esc(r.preceptor) + '<div class="muted">' + esc(r.preceptorEmail) + '</div>') +
+        kv('Submitted', esc(r.submitted) + (r.corrections ? '<div class="muted">Corrected ' + esc(plural(r.corrections, 'time')) + '</div>' : '')) +
+        kv('Sent to preceptor', esc(r.emailed || 'Not yet')) + '</dl>';
+      if (r.days.length) {
+        html += '<div class="rep-sec">Daily hours</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Hours</th></tr></thead><tbody>' +
+          r.days.map(function (d) {
+            return '<tr><td>' + esc(d.date || d.day) + '</td><td>' + esc(d.start) + '</td><td>' + esc(d.end) + '</td><td class="r num">' + esc(d.hours) + '</td></tr>';
+          }).join('') + '</tbody><tfoot><tr><td colspan="3">Total</td><td class="r num">' + esc(r.totalHours) + '</td></tr></tfoot></table>';
+      } else {
+        html += '<div class="rep-sec">Hours</div><p class="note">No hours this week.</p>';
+      }
+      if (r.zeroReason) html += '<div class="rep-sec">Reason for no hours</div><div class="rep-text">' + esc(r.zeroReason) + '</div>';
+      if (r.summary) html += '<div class="rep-sec">Summary of activities</div><div class="rep-text">' + esc(r.summary) + '</div>';
+      html += '<div class="rep-sec">Student signature</div><p class="note" style="margin:0">' + esc(r.signature) + '</p>';
+      if (r.review) {
+        html += '<div class="rep-sec">Preceptor\'s review</div><dl class="rep-head" style="margin:0">' +
+          kv('Signed by', esc(r.review.signature) + '<div class="muted">' + esc(r.review.date) + '</div>') +
+          kv('Hours confirmed', esc(r.review.hours) + (r.review.hours !== '' && r.review.hours !== r.totalHours ? ' <span class="muted">(student reported ' + esc(r.totalHours) + ')</span>' : '')) +
+          kv('Hours accurate', esc(r.review.hoursOk || '—')) + kv('Activities accurate', esc(r.review.activitiesOk || '—')) + '</dl>' +
+          (r.review.comments ? '<div class="rep-sec">Preceptor comments</div><div class="rep-text">' + esc(r.review.comments) + '</div>' : '');
+      } else {
+        html += '<p class="note" style="margin-top:16px">The preceptor has not reviewed this week yet.</p>';
+      }
+      html += '<div class="rep-sec">Week number</div><p class="note" style="margin:0 0 8px">Counted automatically. Only change it if the student ' +
+        'reported earlier weeks outside this system; their later weeks then count on from this number.</p>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" id="rep-week" type="number" min="1" max="52" value="' + esc(r.week) + '" style="width:100px">' +
+        '<button type="button" class="btn sec" id="rep-week-save">Save number</button>' +
+        (r.weekFixed ? '<button type="button" class="btn sec" id="rep-week-auto">Count automatically again</button><span class="muted">Set by staff</span>' : '') + '</div>';
+      box.className = ''; box.innerHTML = html;
+      var saveWeek = function (value, btn) {
+        btn.disabled = true; btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Saving…';
+        call('setWeekNumber', state.batch, recordId, value).then(function (out) {
+          m.remove(); toast('Week number saved.' + (out.changed.length ? ' ' + plural(out.changed.length, 'week') + ' renumbered.' : ''));
+          showStudent(r.student);
+        }).catch(function (e) { btn.disabled = false; btn.textContent = 'Try again'; if (!e || !e.quiet) toast((e && e.message) || 'Could not save.'); });
+      };
+      m.querySelector('#rep-week-save').onclick = function () { saveWeek(m.querySelector('#rep-week').value, this); };
+      if (m.querySelector('#rep-week-auto')) m.querySelector('#rep-week-auto').onclick = function () { saveWeek('', this); };
+    }).catch(function (e) {
+      var box = m.querySelector('#rep-body');
+      if (e && e.quiet) { m.remove(); return; }
+      if (box) { box.className = 'err'; box.textContent = (e && e.message) || 'Could not load the report.'; }
+    });
   }
   function openPdf(btn) {
     var win = window.open('', '_blank');
