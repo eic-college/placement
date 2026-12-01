@@ -643,9 +643,11 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         return '<li class="' + (i === 0 ? 'now' : '') + '"><div class="strong">' + esc(h.site) + '</div><div class="muted">' + esc(h.preceptor) + ' · ' + esc(h.preceptorEmail) + '</div>' +
           '<div class="when">' + esc(i === 0 ? 'Current · ' : '') + esc(h.change) + ', ' + esc(h.when) + (h.note ? ' · ' + esc(h.note) : '') + '</div></li>';
       }).join('') + '</ul>' : '<div class="empty">No history recorded yet.</div>') + '</div>' +
-      (s.notes ? '<div class="card"><div class="section-title">Notes</div><div class="notes">' + esc(s.notes) + '</div></div>' : '') + '</div></div>';
+      '<div class="card"><div class="section-title">Notes<button type="button" class="btn sec sm" id="edit-notes">' + (s.notes ? 'Edit notes' : 'Add a note') + '</button></div>' +
+      (s.notes ? '<div class="notes">' + esc(s.notes) + '</div>' : '<div class="notes faint">No notes yet.</div>') + '</div></div></div>';
     $('app').innerHTML = html;
     $('add-placement').onclick = function () { editPlacement(s, null); };
+    $('edit-notes').onclick = function () { editNotes(s); };
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
     all('[data-pdf]').forEach(function (b) { b.onclick = function () { openPdf(b); }; });
@@ -700,6 +702,17 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
           preceptorEmail: val('p-pemail'), start: val('p-start'), end: val('p-end'), note: val('p-note') })
           .then(function (out) { state.overview = null; renderStudent(out.student); toast(('Placement saved. ' + placementSummary(out.result)).trim()); });
       } });
+  }
+  function editNotes(s) {
+    var m = modal({ title: 'Notes for ' + s.name, ok: 'Save notes', wide: true,
+      body: '<p>Anything staff should know about this student: schedules, phone numbers, agreements. Only staff can see these notes.</p>' +
+        '<div class="field"><label for="n-text">Notes</label><textarea class="input" id="n-text" style="min-height:260px">' + esc(s.notes) + '</textarea></div>',
+      onOk: function () {
+        return call('saveNotes', state.batch, s.name, val('n-text')).then(function (updated) {
+          state.overview = null; renderStudent(updated); toast('Notes saved.');
+        });
+      } });
+    var t = m.querySelector('#n-text'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
   }
   function removePlacement(s, p) {
     modal({ title: 'Remove this placement?', ok: 'Remove placement', danger: true,

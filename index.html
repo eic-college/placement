@@ -58,6 +58,9 @@ textarea{min-height:150px;resize:vertical}
 .place-opt{display:flex;gap:10px;align-items:flex-start;border:1px solid #cfd5e3;border-radius:10px;padding:12px 14px;margin:0 0 8px;cursor:pointer;background:#fff}
 .place-opt input{margin-top:3px;width:18px;height:18px;flex:none}
 .place-opt.on{border-color:#060c2c;box-shadow:0 0 0 2px rgba(6,12,44,.15)}
+.place-opt.off{background:#f4f5f8;border-style:dashed;cursor:default;color:#6b7280}
+.place-opt.off b{color:#4b5563}
+.week-note{margin:8px 0 0;font-size:14px;color:#7a4b00;background:#fff7e0;border:1px solid #f1d38a;border-radius:8px;padding:8px 10px}
 .place-opt b{display:block}
 .place-opt span{font-size:14px;color:#3b4254}
 .place-tip{font-size:13px;color:#5b6476;margin:2px 0 0}
@@ -191,7 +194,7 @@ window.google = { script: { run: (function () {
     <h2 id="week-title"><span class="step" aria-hidden="true">2</span>Weekly Report</h2>
     <div id="correction-banner" class="notice info" hidden><span id="correction-text"></span> <button type="button" class="btn link" id="cancel-correction">Cancel Correction</button></div>
     <div class="grid2">
-      <div class="field" id="week-number-field"><label for="week-number">Select The Week</label>
+      <div class="field" id="week-number-field" hidden><label for="week-number">Select The Week</label>
         <select id="week-number" aria-describedby="week-number-error"><option value="">Select Week</option></select>
         <p class="field-error" id="week-number-error" hidden></p></div>
       <div class="field zero-field">
@@ -203,12 +206,14 @@ window.google = { script: { run: (function () {
         <input id="last-worked" type="date" aria-describedby="last-worked-error">
         <p class="field-error" id="last-worked-error" hidden></p>
         <span class="week-range" id="week-range" hidden></span>
+        <p class="week-note" id="week-note" hidden></p>
         <p class="week-place" id="week-place" hidden></p></div>
     </div>
-    <fieldset class="place-choice" id="place-choice" hidden>
+    <fieldset class="place-choice" id="place-choice">
       <legend>Which placement is this week for?</legend>
       <div id="place-options"></div>
-      <p class="place-tip">We picked the placement for these dates. If this week was at your other placement (for example a facility week you did not submit yet), choose it here.</p>
+      <p class="field-error" id="place-error" hidden></p>
+      <p class="place-tip" id="place-tip">The same form is used for facility and community placements. Choose the placement where you worked this week.</p>
     </fieldset>
     <div>
     </div>
@@ -463,13 +468,23 @@ function eiccPortalNextWeekNumber_(weeks, weekStart) {
   const before = (weeks || []).filter(w => w.weekStart < weekStart);
   return eiccPortalWeekNumbers_(before).reduce((m, n) => Math.max(m, n), 0) + 1;
 }
+function eiccPortalPlacementDateProblem_(p, weekStart) {
+  if (!p) return '';
+  const monday = eiccPortalMonday_(weekStart), sunday = eiccPortalAddDays_(monday, 6);
+  const label = iso => { const d = eiccPortalDate_(iso); if (!d) return iso; const x = d.toUTCString().split(' '); return x[2] + ' ' + Number(x[1]) + ', ' + x[3]; };
+  const kind = String(p.type || 'placement').toLowerCase() + (p.type ? ' placement' : '');
+  if (p.start && p.start > sunday) return `Your ${kind} starts on ${label(p.start)}. Check the date, or choose your other placement.`;
+  if (p.end && p.end < monday) return `Your ${kind} ended on ${label(p.end)}. Check the date, or contact EICC if your placement dates were different.`;
+  return '';
+}
 function eiccPortalPlacementForWeek_(placements, weekStart) {
   const list = (placements || []).filter(p => eiccPortalDate_(String(p.start || '')))
     .slice().sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : 0));
   if (!list.length) return null;
   const weekEnd = eiccPortalAddDays_(eiccPortalMonday_(weekStart), 6);
   const started = list.filter(p => p.start <= weekEnd);
-  return started.length ? started[started.length - 1] : list[0];
+  const open = started.filter(p => !eiccPortalPlacementDateProblem_(p, weekStart));
+  return open.length ? open[open.length - 1] : started.length ? started[started.length - 1] : list[0];
 }
 function eiccPortalPlacementOfType_(placements, type, weekStart) {
   const t = String(type || '').trim().toLowerCase();
@@ -482,9 +497,9 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var DAYS = EICC_PORTAL_DAYS;
-  var FIELD_INPUT = { weekNumber:'week-number', lastWorkedDate:'last-worked', zeroHourWeek:'zero-week', zeroHoursReason:'zero-reason',
+  var FIELD_INPUT = { placement:'place-options', weekNumber:'week-number', lastWorkedDate:'last-worked', zeroHourWeek:'zero-week', zeroHoursReason:'zero-reason',
     weeklySummary:'weekly-summary', declaration:'declaration', signature:'signature' };
-  var FIELD_ERROR = { weekNumber:'week-number-error', lastWorkedDate:'last-worked-error', zeroHourWeek:'zero-week-error',
+  var FIELD_ERROR = { placement:'place-error', weekNumber:'week-number-error', lastWorkedDate:'last-worked-error', zeroHourWeek:'zero-week-error',
     zeroHoursReason:'zero-reason-error', weeklySummary:'weekly-summary-error', declaration:'declaration-error', signature:'signature-error', shifts:'shifts-error' };
   var st = { batchId: $('batch-id').value || new URLSearchParams(location.search).get('batch') || '', today: localToday(), session: null, identity: null, resigned: false, taken: {}, touched: {}, attempted: false,
     busy: false, requestId: newId(), receipt: null, dirty: false, corrections: [], correction: null,
@@ -563,7 +578,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
       declaration: $('declaration').checked,
       signature: $('signature').value,
       correctionOf: st.correction ? st.correction.recordId : '',
-      placementType: hasChoice() ? st.placeChoice : ''
+      placementType: st.placeChoice || ''
     };
   }
   // Week numbers count the weeks the student reported, in date order (worked out, not picked).
@@ -573,25 +588,38 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   }
   function autoWeek() {
     var d = $('last-worked').value;
-    if (!st.session || !eiccPortalDate_(d)) return 0;
+    if (!eiccPortalDate_(d)) return 0;
     return eiccPortalNextWeekNumber_(countedWeeks(), eiccPortalMonday_(d));
   }
-  // Facility / Community choice: only when the student has both kinds of placement.
-  function types() {
-    var seen = [];
-    st.placements.forEach(function (p) { if (p.type && seen.indexOf(p.type) < 0) seen.push(p.type); });
-    return seen;
+  // Facility and Community are always shown. A student with no placement dates on record has
+  // their class-list placement as their facility placement (no dates to check).
+  var PLACE_TYPES = ['Facility', 'Community'];
+  function dated(list) { return list.filter(function (p) { return eiccPortalDate_(String(p.start || '')); }); }
+  function placeOf(t, weekStart) {
+    var list = st.placements.filter(function (p) { return p.type === t; });
+    if (!list.length) return null;
+    var withDates = dated(list);
+    return withDates.length ? eiccPortalPlacementOfType_(withDates, t, weekStart || eiccPortalMonday_(st.today)) : list[0];
   }
-  function hasChoice() { return types().length > 1; }
-  function chosenPlacement(weekStart) {
-    if (!weekStart) return null;
-    if (hasChoice() && st.placeChoice) return eiccPortalPlacementOfType_(st.placements, st.placeChoice, weekStart);
-    return eiccPortalPlacementForWeek_(st.placements, weekStart);
+  function suggestType(weekStart) {
+    var byDate = weekStart ? eiccPortalPlacementForWeek_(dated(st.placements), weekStart) : null;
+    if (byDate) return byDate.type;
+    var have = PLACE_TYPES.filter(function (t) { return placeOf(t, weekStart); });
+    return have.length === 1 ? have[0] : (have[0] || '');
   }
+  function chosenPlacement(weekStart) { return st.placeChoice ? placeOf(st.placeChoice, weekStart) : null; }
   function validate() {
     var p = payload();
-    var result = eiccPortalCheck_(p, st.session ? { today: st.today, weeks: countedWeeks() } : { today: st.today });
+    var result = eiccPortalCheck_(p, { today: st.today, weeks: countedWeeks() });
     var weekStart = eiccPortalDate_(p.lastWorkedDate) ? eiccPortalMonday_(p.lastWorkedDate) : '';
+    if (st.session && weekStart && !st.correction) {
+      var cp = chosenPlacement(weekStart);
+      if (!cp) result.errors.push({ field: 'placement', message: 'Choose which placement this week is for.' });
+      else if (!cp.implicit) {
+        var problem = eiccPortalPlacementDateProblem_(cp, weekStart);
+        if (problem) result.errors.push({ field: 'lastWorkedDate', message: problem });
+      }
+    }
     if (st.correction && weekStart && weekStart !== st.correction.weekStart) {
       result.errors.push({ field: 'lastWorkedDate', message: 'A correction must stay in the week of ' + fmtDate(st.correction.weekStart) + '.' });
     } else if (weekStart && st.taken[weekStart] && !(st.correction && st.correction.weekStart === weekStart)) {
@@ -601,6 +629,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   }
   function visible(err) {
     if (st.attempted) return true;
+    if (err.field === 'placement') return Boolean(st.touched.lastWorkedDate || st.touched.placement);
     if (/^shift-\d$/.test(err.field)) return st.touched[err.field];
     return st.touched[err.field];
   }
@@ -612,32 +641,35 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     $('week-range').hidden = !v.weekStart;
     var n = v.weekStart ? autoWeek() : 0;
     if (v.weekStart) $('week-range').textContent = (n ? 'Week ' + n + ': ' : 'Week of ') + fmtDate(v.weekStart) + ' – ' + fmtDate(eiccPortalAddDays_(v.weekStart, 6), { year: 'numeric' });
+    // late week: tell the student the later weeks move on
+    var later = v.weekStart && !st.correction && countedWeeks().some(function (w) { return w.weekStart > v.weekStart; });
+    $('week-note').hidden = !(later && n);
+    if (later && n) $('week-note').textContent = 'You already sent weeks after this one. This week will be Week ' + n + ', and those later weeks move up by one.';
     // a new week suggests the placement for its dates; the student can change it
-    if (v.weekStart !== st.placeWeek) {
-      st.placeWeek = v.weekStart;
-      var byDate = v.weekStart ? eiccPortalPlacementForWeek_(st.placements, v.weekStart) : null;
-      st.placeChoice = byDate ? byDate.type : '';
-    }
-    $('place-choice').hidden = !(hasChoice() && v.weekStart);
-    if (hasChoice() && v.weekStart) {
-      var key = types().map(function (t) { var p = eiccPortalPlacementOfType_(st.placements, t, v.weekStart); return [t, p.site, p.preceptor, st.placeChoice === t].join('|'); }).join('||');
-      var box = $('place-options');
-      if (box.getAttribute('data-key') !== key) {
-        box.setAttribute('data-key', key); box.textContent = '';
-        types().forEach(function (t) {
-          var p = eiccPortalPlacementOfType_(st.placements, t, v.weekStart);
-          var label = document.createElement('label'); label.className = 'place-opt' + (st.placeChoice === t ? ' on' : '');
-          var input = document.createElement('input'); input.type = 'radio'; input.name = 'place-type'; input.value = t; input.checked = st.placeChoice === t;
-          var text = document.createElement('div'), b = document.createElement('b'), span = document.createElement('span');
-          b.textContent = t + ' placement'; span.textContent = p.site + ' · Preceptor: ' + p.preceptor;
-          text.appendChild(b); text.appendChild(span); label.appendChild(input); label.appendChild(text); box.appendChild(label);
-        });
-      }
+    if (v.weekStart !== st.placeWeek) { st.placeWeek = v.weekStart; st.placeChoice = st.session ? suggestType(v.weekStart) : ''; }
+    var box = $('place-options');
+    var opts = PLACE_TYPES.map(function (t) {
+      var pl = st.session ? placeOf(t, v.weekStart) : null;
+      var note = !st.session ? 'Sign in above to see your placement.'
+        : pl ? pl.site + ' · Preceptor: ' + pl.preceptor
+        : 'Not set up yet. If you are on your ' + t.toLowerCase() + ' placement, email placement@eiccollege.ca so we can add it.';
+      return { t: t, ok: Boolean(pl), note: note };
+    });
+    var key = opts.map(function (o) { return [o.t, o.ok, o.note, st.placeChoice === o.t].join('|'); }).join('||');
+    if (box.getAttribute('data-key') !== key) {
+      box.setAttribute('data-key', key); box.textContent = '';
+      opts.forEach(function (o) {
+        var label = document.createElement('label'); label.className = 'place-opt' + (st.placeChoice === o.t ? ' on' : '') + (o.ok ? '' : ' off');
+        var input = document.createElement('input'); input.type = 'radio'; input.name = 'place-type'; input.value = o.t;
+        input.checked = st.placeChoice === o.t; input.disabled = !o.ok;
+        var text = document.createElement('div'), b = document.createElement('b'), span = document.createElement('span');
+        b.textContent = o.t + ' placement'; span.textContent = o.note;
+        text.appendChild(b); text.appendChild(span); label.appendChild(input); label.appendChild(text); box.appendChild(label);
+      });
     }
     var place = chosenPlacement(v.weekStart);
-    $('week-place').hidden = !place;
-    if (place) $('week-place').textContent = 'This week goes to ' + place.preceptor + ' (' + place.site + ') to sign.';
-    $('week-number-field').hidden = Boolean(st.session);
+    $('week-place').hidden = !(place && v.weekStart);
+    if (place && v.weekStart) $('week-place').textContent = 'This week goes to ' + place.preceptor + ' (' + place.site + ') to sign.';
     DAYS.forEach(function (_, i) {
       $('date-' + i).textContent = v.weekStart ? fmtDate(eiccPortalAddDays_(v.weekStart, i)) : '';
       var s = eiccPortalShift_(p.shifts[i].start, p.shifts[i].end);
@@ -674,7 +706,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     if (/^shift-\d$/.test(field)) return 'start-' + field.slice(6);
     if (field === 'shifts') return 'start-0';
     if (field === 'identity') return 'student-name';
-    return FIELD_INPUT[field] || 'week-number';
+    return FIELD_INPUT[field] || 'last-worked';
   }
   function renderSummary(errors) {
     var list = $('error-list'); list.innerHTML = '';
@@ -692,7 +724,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   var form = $('placement-form');
   form.addEventListener('input', function () { st.dirty = true; hideReview(); render(); });
   form.addEventListener('change', function (ev) {
-    if (ev.target.name === 'place-type') { st.placeChoice = ev.target.value; render(); return; }
+    if (ev.target.name === 'place-type') { st.placeChoice = ev.target.value; st.touched.placement = true; render(); return; }
     var id = ev.target.id;
     Object.keys(FIELD_INPUT).forEach(function (f) { if (FIELD_INPUT[f] === id) st.touched[f] = true; });
     if (id === 'zero-week' || id === 'week-number') st.touched.lastWorkedDate = st.touched.lastWorkedDate || Boolean($('last-worked').value);
@@ -726,7 +758,10 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   }
   function signedIn(r, id) {
     st.session = r.sessionToken; st.identity = id; st.taken = r.takenWeeks || {}; st.corrections = r.corrections || [];
-    st.numbered = r.numberedWeeks || []; st.placements = r.placements || []; st.placeWeek = '';
+    st.numbered = r.numberedWeeks || []; st.placements = r.placements || []; st.placeWeek = null;
+    if (!st.placements.some(function (p) { return p.type === 'Facility'; }) && r.placementSite) {
+      st.placements = st.placements.concat([{ type: 'Facility', site: r.placementSite, preceptor: r.supervisorName, start: '', end: '', implicit: true }]);
+    }
     renderCorrections();
     $('v-name').textContent = r.studentName;
     $('v-detail').textContent = id.email + ' · ' + r.placementSite + ' · Supervisor: ' + r.supervisorName;
@@ -785,7 +820,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     $('declaration').checked = false; $('signature').value = '';
     $('correction-text').textContent = 'You are correcting the week of ' + fmtDate(c.weekStart) + '. Change the entries your supervisor mentioned, then sign and submit again.';
     $('correction-banner').hidden = false;
-    hideReview(); render(); (st.session ? $('last-worked') : $('week-number')).focus();
+    hideReview(); render(); $('last-worked').focus();
   }
   function endCorrection() { st.correction = null; $('correction-banner').hidden = true; }
   $('cancel-correction').addEventListener('click', function () { endCorrection(); render(); });
@@ -900,7 +935,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     DAYS.forEach(function (_, i) { $('start-' + i).value = ''; $('end-' + i).value = ''; });
     $('zero-week').checked = false; $('declaration').checked = false;
     $('log-fields').disabled = false; $('done').hidden = true; $('submit-actions').hidden = false; $('error-summary').hidden = true;
-    render(); (st.session ? $('last-worked') : $('week-number')).focus();
+    render(); $('last-worked').focus();
   });
 
   /* ---------- start ---------- */
