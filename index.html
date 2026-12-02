@@ -67,6 +67,9 @@ textarea{min-height:150px;resize:vertical}
 .week-range{display:inline-block;margin-top:8px;background:#e8ebf5;color:#060c2c;border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.week-auto{min-height:46px;display:flex;align-items:center;padding:8px 14px;border:1px solid #cfd5e3;border-radius:8px;background:#f1f3f8;color:#060c2c;font-weight:700;font-size:16px}
+.week-auto.empty{color:#6b7280;font-weight:400;font-size:15px}
+.week-auto-hint{font-size:13px;color:#5b6476;margin:6px 0 0}
 .zero-field{display:flex;flex-direction:column;justify-content:flex-end}
 .field .zero-check{display:flex;gap:10px;font-weight:400;font-size:15px;margin:0;min-height:46px;align-items:center;border:1.5px dashed #b6bfd3;border-radius:9px;padding:10px 12px}
 .row-gap{margin-top:16px}
@@ -197,6 +200,9 @@ window.google = { script: { run: (function () {
       <div class="field" id="week-number-field" hidden><label for="week-number">Select The Week</label>
         <select id="week-number" aria-describedby="week-number-error"><option value="">Select Week</option></select>
         <p class="field-error" id="week-number-error" hidden></p></div>
+      <div class="field" id="week-auto-field"><span class="label-like" id="week-auto-label" style="display:block;font-weight:700;margin:0 0 6px">Week Number</span>
+        <div class="week-auto empty" id="week-auto" role="status" aria-labelledby="week-auto-label">Choose the date below</div>
+        <p class="week-auto-hint">Filled in automatically from your date. You do not need to choose it.</p></div>
       <div class="field zero-field">
         <label class="check zero-check"><input type="checkbox" id="zero-week" aria-describedby="zero-week-error"><span>I did not work this week</span></label>
         <p class="field-error" id="zero-week-error" hidden></p></div>
@@ -640,6 +646,8 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     // week dates beside each day
     $('week-range').hidden = !v.weekStart;
     var n = v.weekStart ? autoWeek() : 0;
+    $('week-auto').textContent = n ? 'Week ' + n : 'Choose the date below';
+    $('week-auto').classList.toggle('empty', !n);
     if (v.weekStart) $('week-range').textContent = (n ? 'Week ' + n + ': ' : 'Week of ') + fmtDate(v.weekStart) + ' – ' + fmtDate(eiccPortalAddDays_(v.weekStart, 6), { year: 'numeric' });
     // late week: tell the student the later weeks move on
     var later = v.weekStart && !st.correction && countedWeeks().some(function (w) { return w.weekStart > v.weekStart; });
