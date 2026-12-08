@@ -91,6 +91,8 @@ textarea{min-height:150px;resize:vertical}
 .shift-error{grid-column:2/-1;color:var(--error);font-size:14px;font-weight:600;margin:-2px 0 0}
 .total{margin:14px 0 0;padding:16px 18px;background:var(--navy);color:#fff;border-radius:11px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .total small{display:block;color:#c9cfe3;font-size:12px}
+.total.over{background:var(--error)}
+.total.over small{color:#fde2e2}
 .total output{font-size:26px;font-weight:850;white-space:nowrap}
 .counter{font-size:12px;color:var(--muted);text-align:right;margin:4px 0 0}
 .summary-box{border:2px solid var(--error);border-radius:12px;padding:14px 18px;background:var(--error-bg);margin:0 0 16px}
@@ -286,7 +288,7 @@ window.google = { script: { run: (function () {
 
 <script>
 const EICC_PORTAL_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52};
+const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52,"maxWeekHours":45};
 function eiccPortalName_(input) {
   // Hyphens, apostrophes, periods and accents are ignored, so "Tunde-Sule" = "Tunde Sule"
   // and "Nuñez" = "Nunez". (The email must still match exactly.)
@@ -435,6 +437,10 @@ function eiccPortalCheck_(raw, options) {
     if (dateOk && today && weekStart > today) add('lastWorkedDate', 'This week has not started yet.');
   } else {
     if (!filled && !rowErrors) add('shifts', 'Enter the start and end time for each day you worked, or tick "I did not work this week".');
+    // EICC rule (facility and community): at most 45 placement hours in one week.
+    if (totalMinutes > EICC_PORTAL_LIMITS.maxWeekHours * 60) {
+      add('shifts', `The maximum hours cannot be more than ${EICC_PORTAL_LIMITS.maxWeekHours} hours in a week. This week adds up to ${eiccPortalDuration_(totalMinutes)}.`, { overLimit: true });
+    }
     if (!summary && filled) add('weeklySummary', 'Provide your summary of activities for the week.');
     if (dateOk && today && lastWorkedDate > today) add('lastWorkedDate', 'The last day worked cannot be in the future.');
     if (dateOk && !rowErrors && lastDay >= 0 && eiccPortalWeekday_(lastWorkedDate) !== lastDay) {
@@ -634,7 +640,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     return { p: p, errors: result.errors, data: result.data, weekStart: weekStart };
   }
   function visible(err) {
-    if (st.attempted) return true;
+    if (st.attempted || err.overLimit) return true; // the 45-hour limit shows as soon as it is passed
     if (err.field === 'placement') return Boolean(st.touched.lastWorkedDate || st.touched.placement);
     if (/^shift-\d$/.test(err.field)) return st.touched[err.field];
     return st.touched[err.field];
@@ -689,6 +695,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
       $('row-' + i).classList.toggle('off', off);
     });
     $('weekly-total').textContent = eiccPortalDuration_(total);
+    $('weekly-total').parentNode.classList.toggle('over', !p.zeroHourWeek && total > EICC_PORTAL_LIMITS.maxWeekHours * 60);
     $('zero-area').hidden = !p.zeroHourWeek;
     $('last-worked').disabled = p.zeroHourWeek; // set to that week's Sunday when the box is ticked
     $('shifts-panel').classList.toggle('is-off', p.zeroHourWeek);
