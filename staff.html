@@ -148,6 +148,8 @@ textarea.input{height:auto;min-height:84px;padding:9px 12px;resize:vertical}
 .foot-note{font-size:12px;color:var(--text-3);padding:0 16px 14px;margin:0}
 .warn-line{font-size:12px;color:#8a5a00;margin-top:2px}
 select.input{appearance:auto}
+.checkline{display:flex;gap:10px;align-items:flex-start;margin:16px 0 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
+.checkline input{width:18px;height:18px;margin-top:2px;flex:none}
 .modal.wide{max-width:760px}
 .rep-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 18px;margin:0 0 16px}
 .rep-head dt{font-size:12px;color:var(--text-2)}.rep-head dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
@@ -460,7 +462,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     var tabs = [['students', 'Students', t.students], ['waiting', 'Waiting for preceptors', t.reportsWaiting], ['signin', 'Sign-in issues', t.signInProblems], ['settings', 'Batch settings', null]];
     var html = '<div class="head"><div>' + crumbs([{ text: 'Batches', href: '#' }, { text: o.batch }]) + '<h1>' + esc(o.batch) + '</h1>' +
       '<p class="meta">Updated ' + esc(o.updated) + ' · <button type="button" class="link" id="refresh">Refresh</button></p></div>' +
-      '<div class="actions">' + (o.archived ? '' : '<button type="button" class="btn sec" id="add-student">' + ICON.plus + 'Add student</button>') + '</div></div>';
+      '<div class="actions">' + (o.archived ? '' : '<button type="button" class="btn sec" id="email-all">Email instructions to all</button>' +
+      '<button type="button" class="btn sec" id="add-student">' + ICON.plus + 'Add student</button>') + '</div></div>';
     if (o.archived) html += '<div class="banner"><b>This batch is archived.</b> Students can no longer submit to it. Reopen it from Batches to make changes.</div>';
     html += '<div class="card stats num">' +
       '<div class="stat"><div class="k">Students</div><div class="v">' + esc(t.students) + '</div><div class="s">in this batch</div></div>' +
@@ -474,6 +477,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('app').innerHTML = html;
     $('refresh').onclick = function () { showBatch(true); };
     if ($('add-student')) $('add-student').onclick = addStudent;
+    if ($('email-all')) $('email-all').onclick = function () { emailInstructions(null, o.totals.students); };
     all('[data-tab]').forEach(function (b) { b.onclick = function () { state.tab = b.getAttribute('data-tab'); renderBatch(o); }; });
     ({ students: tabStudents, waiting: tabWaiting, signin: tabSignIns, settings: tabSettings })[state.tab](o);
   }
@@ -605,11 +609,14 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         field('a-name', 'Full name', '') + field('a-email', 'Email', '', 'email') + field('a-id', 'Student ID', '') +
         choice('a-type', 'Placement type', 'Facility', TYPES) +
         field('a-site', 'Placement / facility', '') + field('a-pname', 'Preceptor name', '') + field('a-pemail', 'Preceptor email', '', 'email') +
-        field('a-start', 'Placement start date', (state.overview && state.overview.startDate) || '', 'date'),
+        field('a-start', 'Placement start date', (state.overview && state.overview.startDate) || '', 'date') +
+        '<label class="checkline"><input type="checkbox" id="a-welcome" checked><span><b>Email the student their instructions now</b><br>' +
+        '<span class="muted">Their link, exactly what to type to sign in, their placement and the weekly steps.</span></span></label>',
       onOk: function () {
+        var welcome = document.getElementById('a-welcome').checked;
         return call('addStudent', state.batch, { name: val('a-name'), email: val('a-email'), studentId: val('a-id'), site: val('a-site'),
-          preceptorName: val('a-pname'), preceptorEmail: val('a-pemail'), type: val('a-type'), start: val('a-start') }).then(function (o) {
-          state.overview = o; state.tab = 'students'; renderBatch(o); toast('Student added.');
+          preceptorName: val('a-pname'), preceptorEmail: val('a-pemail'), type: val('a-type'), start: val('a-start'), sendWelcome: welcome }).then(function (o) {
+          state.overview = o; state.tab = 'students'; renderBatch(o); toast(welcome ? 'Student added and emailed their instructions.' : 'Student added.');
         });
       } });
   }
@@ -621,7 +628,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     var hours = Math.round(signed.reduce(function (n, w) { return n + (Number(w.signedHours) || 0); }, 0) * 100) / 100;
     var html = '<div class="head"><div>' + crumbs([{ text: 'Batches', href: '#' }, { text: s.batch, href: hashFor(s.batch) }, { text: s.name }]) +
       '<h1>' + esc(s.name) + '</h1><p class="meta">' + esc(plural(s.weeks.length, 'weekly report')) + ' · ' + esc(hours) + ' hours signed</p></div>' +
-      '<div class="actions"><button type="button" class="btn" id="add-placement">Add placement</button></div></div>';
+      '<div class="actions"><button type="button" class="btn sec" id="email-one">Email instructions</button>' +
+      '<button type="button" class="btn" id="add-placement">Add placement</button></div></div>';
     html += '<div class="split"><div class="card"><div class="section-title">Weekly reports</div>' + (s.weeks.length ?
       '<table class="table stack"><thead><tr><th>Week</th><th class="r">Hours</th><th>Status</th><th>Preceptor comments</th><th></th></tr></thead><tbody>' +
       s.weeks.map(function (w) {
@@ -648,6 +656,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('app').innerHTML = html;
     $('add-placement').onclick = function () { editPlacement(s, null); };
     $('edit-notes').onclick = function () { editNotes(s); };
+    $('email-one').onclick = function () { emailInstructions(s, 1); };
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
     all('[data-pdf]').forEach(function (b) { b.onclick = function () { openPdf(b); }; });
@@ -701,6 +710,17 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         return call('savePlacement', state.batch, s.name, { row: p ? p.row : '', type: val('p-type'), site: val('p-site'), preceptorName: val('p-pname'),
           preceptorEmail: val('p-pemail'), start: val('p-start'), end: val('p-end'), note: val('p-note') })
           .then(function (out) { state.overview = null; renderStudent(out.student); toast(('Placement saved. ' + placementSummary(out.result)).trim()); });
+      } });
+  }
+  function emailInstructions(s, count) {
+    modal({ title: s ? 'Email instructions to ' + s.name + '?' : 'Email instructions to all students?', ok: s ? 'Send email' : 'Send ' + plural(count, 'email'),
+      body: '<p>' + (s ? '<strong>' + esc(s.name) + '</strong> (' + esc(s.email) + ')' : 'Each of the <strong>' + esc(plural(count, 'student')) + '</strong> in ' + esc(state.batch)) +
+        ' gets an email with their own link, exactly what to type to sign in, their placement, and the weekly steps.</p>' +
+        '<p class="muted">Use this for a new batch, or when a student says they cannot find the link or cannot sign in.</p>',
+      onOk: function () {
+        return call('sendInstructions', state.batch, s ? [s.name] : []).then(function (r) {
+          toast(plural(r.sent.length, 'email') + ' sent.' + (r.failed.length ? ' Not sent: ' + r.failed.map(function (x) { return x.name; }).join(', ') + '.' : ''));
+        });
       } });
   }
   function editNotes(s) {
