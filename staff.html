@@ -635,7 +635,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     var html = '<div class="head"><div>' + crumbs([{ text: 'Batches', href: '#' }, { text: s.batch, href: hashFor(s.batch) }, { text: s.name }]) +
       '<h1>' + esc(s.name) + '</h1><p class="meta">' + esc(plural(s.weeks.length, 'weekly report')) + ' · ' + esc(hours) + ' hours signed · ' +
       (s.instructionsSent ? 'Instructions emailed ' + esc(s.instructionsSent) : 'Instructions not emailed yet') + '</p></div>' +
-      '<div class="actions"><button type="button" class="btn sec" id="email-one">Email instructions</button>' +
+      '<div class="actions">' + (s.weeks.length ? '' : '<button type="button" class="btn sec" id="remove-student">Remove student</button>') +
+      '<button type="button" class="btn sec" id="email-one">Email instructions</button>' +
       '<button type="button" class="btn" id="add-placement">Add placement</button></div></div>';
     html += '<div class="split"><div class="card"><div class="section-title">Weekly reports</div>' + (s.weeks.length ?
       '<table class="table stack"><thead><tr><th>Week</th><th class="r">Hours</th><th>Status</th><th>Preceptor comments</th><th></th></tr></thead><tbody>' +
@@ -664,6 +665,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('add-placement').onclick = function () { editPlacement(s, null); };
     $('edit-notes').onclick = function () { editNotes(s); };
     $('email-one').onclick = function () { emailInstructions(s); };
+    if ($('remove-student')) $('remove-student').onclick = function () { removeStudent(s); };
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
     all('[data-pdf]').forEach(function (b) { b.onclick = function () { openPdf(b); }; });
@@ -757,6 +759,18 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       r.onchange = function () { mode = r.value; m.querySelector('#m-ok').textContent = okLabel(); preview(); };
     });
     preview();
+  }
+  function removeStudent(s) {
+    modal({ title: 'Remove ' + s.name + '?', ok: 'Remove student', danger: true,
+      body: '<p>This takes <strong>' + esc(s.name) + '</strong> (' + esc(s.email) + ') off the ' + esc(s.batch) + ' class list, with their placement. ' +
+        'They will no longer be able to sign in to the weekly report for this batch.</p>' +
+        '<p class="muted">Only for a test entry, a mistake or a student added to the wrong batch. Students with weekly reports cannot be removed. ' +
+        'Their details are kept in the Staff Activity log.</p>',
+      onOk: function () {
+        return call('removeStudent', state.batch, s.name).then(function (o) {
+          state.overview = o; state.tab = 'students'; go(state.batch); toast(s.name + ' removed.');
+        });
+      } });
   }
   function editNotes(s) {
     var m = modal({ title: 'Notes for ' + s.name, ok: 'Save notes', wide: true,
