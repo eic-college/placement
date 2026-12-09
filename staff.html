@@ -150,6 +150,11 @@ textarea.input{height:auto;min-height:84px;padding:9px 12px;resize:vertical}
 select.input{appearance:auto}
 .checkline{display:flex;gap:10px;align-items:flex-start;margin:16px 0 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
 .checkline input{width:18px;height:18px;margin-top:2px;flex:none}
+.sent-tag{font-size:12px;color:#1d6b3f}.sent-tag.no{color:#8a5a00}
+.preview-frame{width:100%;height:380px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px}
+.preview-head{font-size:12px;color:var(--text-2);margin:12px 0 0;line-height:1.5}
+.choice-row{display:flex;gap:10px;align-items:flex-start;margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.choice-row input{margin-top:3px}
 .modal.wide{max-width:760px}
 .rep-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 18px;margin:0 0 16px}
 .rep-head dt{font-size:12px;color:var(--text-2)}.rep-head dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
@@ -477,7 +482,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('app').innerHTML = html;
     $('refresh').onclick = function () { showBatch(true); };
     if ($('add-student')) $('add-student').onclick = addStudent;
-    if ($('email-all')) $('email-all').onclick = function () { emailInstructions(null, o.totals.students); };
+    if ($('email-all')) $('email-all').onclick = function () { emailInstructions(null, o.students); };
     all('[data-tab]').forEach(function (b) { b.onclick = function () { state.tab = b.getAttribute('data-tab'); renderBatch(o); }; });
     ({ students: tabStudents, waiting: tabWaiting, signin: tabSignIns, settings: tabSettings })[state.tab](o);
   }
@@ -488,7 +493,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       (o.students.length ? '<div class="card"><table class="table stack"><thead><tr><th>Student</th><th>Placement</th><th class="r">Hours signed</th><th class="r">Waiting</th><th>Status</th></tr></thead><tbody id="student-rows">' +
         o.students.map(function (s) {
           return '<tr class="row" tabindex="0" data-student="' + esc(s.name) + '" data-search="' + esc((s.name + ' ' + s.email + ' ' + s.site + ' ' + s.preceptor).toLowerCase()) + '">' +
-            '<td data-l="Student"><div class="strong">' + esc(s.name) + '</div><div class="muted">' + esc(s.email) + '</div></td>' +
+            '<td data-l="Student"><div class="strong">' + esc(s.name) + '</div><div class="muted">' + esc(s.email) + '</div>' +
+            (s.instructionsSent ? '<div class="sent-tag">✓ Instructions emailed ' + esc(s.instructionsSent) + '</div>' : '<div class="sent-tag no">Instructions not emailed yet</div>') + '</td>' +
             '<td data-l="Placement"><div>' + esc(s.site) + '</div><div class="muted">' + esc(s.preceptor) + '</div></td>' +
             '<td data-l="Hours signed" class="r num"><div class="strong">' + esc(s.hoursSigned) + '</div><div class="muted">' + esc(plural(s.weeksSigned, 'week')) + '</div></td>' +
             '<td data-l="Waiting" class="r num">' + (s.weeksWaiting ? '<div>' + esc(s.hoursWaiting) + '</div><div class="muted">' + esc(plural(s.weeksWaiting, 'week')) + '</div>' : '<span class="faint">—</span>') + '</td>' +
@@ -627,7 +633,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     var signed = s.weeks.filter(function (w) { return w.state === 'ok'; });
     var hours = Math.round(signed.reduce(function (n, w) { return n + (Number(w.signedHours) || 0); }, 0) * 100) / 100;
     var html = '<div class="head"><div>' + crumbs([{ text: 'Batches', href: '#' }, { text: s.batch, href: hashFor(s.batch) }, { text: s.name }]) +
-      '<h1>' + esc(s.name) + '</h1><p class="meta">' + esc(plural(s.weeks.length, 'weekly report')) + ' · ' + esc(hours) + ' hours signed</p></div>' +
+      '<h1>' + esc(s.name) + '</h1><p class="meta">' + esc(plural(s.weeks.length, 'weekly report')) + ' · ' + esc(hours) + ' hours signed · ' +
+      (s.instructionsSent ? 'Instructions emailed ' + esc(s.instructionsSent) : 'Instructions not emailed yet') + '</p></div>' +
       '<div class="actions"><button type="button" class="btn sec" id="email-one">Email instructions</button>' +
       '<button type="button" class="btn" id="add-placement">Add placement</button></div></div>';
     html += '<div class="split"><div class="card"><div class="section-title">Weekly reports</div>' + (s.weeks.length ?
@@ -656,7 +663,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('app').innerHTML = html;
     $('add-placement').onclick = function () { editPlacement(s, null); };
     $('edit-notes').onclick = function () { editNotes(s); };
-    $('email-one').onclick = function () { emailInstructions(s, 1); };
+    $('email-one').onclick = function () { emailInstructions(s); };
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
     all('[data-pdf]').forEach(function (b) { b.onclick = function () { openPdf(b); }; });
@@ -712,16 +719,44 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
           .then(function (out) { state.overview = null; renderStudent(out.student); toast(('Placement saved. ' + placementSummary(out.result)).trim()); });
       } });
   }
-  function emailInstructions(s, count) {
-    modal({ title: s ? 'Email instructions to ' + s.name + '?' : 'Email instructions to all students?', ok: s ? 'Send email' : 'Send ' + plural(count, 'email'),
-      body: '<p>' + (s ? '<strong>' + esc(s.name) + '</strong> (' + esc(s.email) + ')' : 'Each of the <strong>' + esc(plural(count, 'student')) + '</strong> in ' + esc(state.batch)) +
-        ' gets an email with their own link, exactly what to type to sign in, their placement, and the weekly steps.</p>' +
-        '<p class="muted">Use this for a new batch, or when a student says they cannot find the link or cannot sign in.</p>',
+  // s: one student (student page) or null (whole batch, with list = the batch's students).
+  function emailInstructions(s, list) {
+    var notSent = s ? [] : list.filter(function (x) { return !x.instructionsSent; });
+    var mode = s ? 'one' : (notSent.length ? 'new' : 'all');
+    var recipients = function () { return s ? [s] : mode === 'new' ? notSent : list; };
+    var okLabel = function () { var n = recipients().length; return s ? 'Send email' : 'Send ' + plural(n, 'email'); };
+    var body = s
+      ? '<p>Send <strong>' + esc(s.name) + '</strong> (' + esc(s.email) + ') their own link, exactly what to type to sign in, their placement and the weekly steps.</p>' +
+        (s.instructionsSent ? '<p class="warn-line">Already emailed on ' + esc(s.instructionsSent) + '. Sending again is fine if they cannot find it.</p>' : '')
+      : '<p>Each student gets their own email with their link, exactly what to type to sign in, their placement and the weekly steps.</p>' +
+        '<label class="choice-row"><input type="radio" name="who" value="new"' + (mode === 'new' ? ' checked' : '') + (notSent.length ? '' : ' disabled') + '><span><b>Only students not emailed yet (' + notSent.length + ')</b>' +
+        (notSent.length ? '<br><span class="muted">' + esc(notSent.map(function (x) { return x.name; }).join(', ')) + '</span>' : '<br><span class="muted">Everyone has already been emailed.</span>') + '</span></label>' +
+        '<label class="choice-row"><input type="radio" name="who" value="all"' + (mode === 'all' ? ' checked' : '') + '><span><b>Everyone in ' + esc(state.batch) + ' (' + list.length + ')</b>' +
+        '<br><span class="muted">Students already emailed get it again.</span></span></label>';
+    var m = modal({ title: s ? 'Email instructions to ' + s.name : 'Email instructions to students', ok: okLabel(), wide: true,
+      body: body + '<p class="preview-head" id="pv-head">Loading a preview of the email…</p><iframe class="preview-frame" id="pv" sandbox="" title="Email preview"></iframe>',
       onOk: function () {
-        return call('sendInstructions', state.batch, s ? [s.name] : []).then(function (r) {
+        if (!recipients().length) throw new Error('Nobody to email.');
+        return call('sendInstructions', state.batch, s ? [s.name] : [], !s && mode === 'new').then(function (r) {
           toast(plural(r.sent.length, 'email') + ' sent.' + (r.failed.length ? ' Not sent: ' + r.failed.map(function (x) { return x.name; }).join(', ') + '.' : ''));
+          if (s) showStudent(s.name); else showBatch(true);
         });
       } });
+    var preview = function () {
+      var first = recipients()[0];
+      if (!first) { m.querySelector('#pv-head').textContent = 'Nobody to email.'; m.querySelector('#pv').srcdoc = ''; return; }
+      m.querySelector('#pv-head').textContent = 'Loading a preview of the email…';
+      call('previewInstructions', state.batch, first.name).then(function (p) {
+        var others = recipients().length - 1;
+        m.querySelector('#pv-head').innerHTML = 'Preview of what <strong>' + esc(first.name) + '</strong> will receive' + (others > 0 ? ' (each of the other ' + others + ' gets the same, with their own details)' : '') +
+          '<br>From: ' + esc(p.from) + ' · To: ' + esc(p.to) + ' · Subject: ' + esc(p.subject);
+        m.querySelector('#pv').srcdoc = '<!doctype html><html><body style="margin:16px;background:#fff">' + p.html + '<' + '/body><' + '/html>';
+      }).catch(function (e) { if (!e || !e.quiet) m.querySelector('#pv-head').textContent = (e && e.message) || 'Could not load the preview.'; });
+    };
+    all('input[name="who"]', m).forEach(function (r) {
+      r.onchange = function () { mode = r.value; m.querySelector('#m-ok').textContent = okLabel(); preview(); };
+    });
+    preview();
   }
   function editNotes(s) {
     var m = modal({ title: 'Notes for ' + s.name, ok: 'Save notes', wide: true,
