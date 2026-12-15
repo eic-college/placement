@@ -636,6 +636,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       '<h1>' + esc(s.name) + '</h1><p class="meta">' + esc(plural(s.weeks.length, 'weekly report')) + ' · ' + esc(hours) + ' hours signed · ' +
       (s.instructionsSent ? 'Instructions emailed ' + esc(s.instructionsSent) : 'Instructions not emailed yet') + '</p></div>' +
       '<div class="actions">' + (s.weeks.length ? '' : '<button type="button" class="btn sec" id="remove-student">Remove student</button>') +
+      '<button type="button" class="btn sec" id="edit-student">Edit details</button>' +
       '<button type="button" class="btn sec" id="email-one">Email instructions</button>' +
       '<button type="button" class="btn" id="add-placement">Add placement</button></div></div>';
     html += '<div class="split"><div class="card"><div class="section-title">Weekly reports</div>' + (s.weeks.length ?
@@ -665,6 +666,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     $('add-placement').onclick = function () { editPlacement(s, null); };
     $('edit-notes').onclick = function () { editNotes(s); };
     $('email-one').onclick = function () { emailInstructions(s); };
+    $('edit-student').onclick = function () { editStudent(s); };
     if ($('remove-student')) $('remove-student').onclick = function () { removeStudent(s); };
     all('[data-edit-pl]').forEach(function (b) { b.onclick = function () { editPlacement(s, s.placements[Number(b.getAttribute('data-edit-pl'))]); }; });
     all('[data-remove-pl]').forEach(function (b) { b.onclick = function () { removePlacement(s, s.placements[Number(b.getAttribute('data-remove-pl'))]); }; });
@@ -760,6 +762,23 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
     });
     preview();
   }
+  function editStudent(s) {
+    modal({ title: 'Edit ' + s.name + '\'s details', ok: 'Save changes',
+      body: '<p>Fix a spelling mistake or a changed email. Their weekly reports, placements and notes stay with them, ' +
+        'and signed PDFs are remade with the new details (signatures and hours do not change).</p>' +
+        field('e-name', 'Full name', s.name, 'text', 'As it should appear on their reports.') +
+        field('e-email', 'Email', s.email, 'email', 'Usually their @eiccollege.ca address.') +
+        field('e-id', 'Student ID', s.id) +
+        '<p class="help">Students can still sign in if they type their name a little differently, so this is for real mistakes.</p>',
+      onOk: function () {
+        return call('editStudent', state.batch, s.name, { name: val('e-name'), email: val('e-email'), studentId: val('e-id') }).then(function (out) {
+          state.overview = null;
+          history.replaceState(null, "", hashFor(state.batch, out.student.name));
+          renderStudent(out.student);
+          toast(out.changed.length ? 'Details saved.' + (out.pdfs ? ' ' + plural(out.pdfs, 'signed PDF') + ' will be remade in a few minutes.' : '') : 'Nothing changed.');
+        });
+      } });
+  }
   function removeStudent(s) {
     modal({ title: 'Remove ' + s.name + '?', ok: 'Remove student', danger: true,
       body: '<p>This takes <strong>' + esc(s.name) + '</strong> (' + esc(s.email) + ') off the ' + esc(s.batch) + ' class list, with their placement. ' +
@@ -826,6 +845,16 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
           (r.review.comments ? '<div class="rep-sec">Preceptor comments</div><div class="rep-text">' + esc(r.review.comments) + '</div>' : '');
       } else {
         html += '<p class="note" style="margin-top:16px">The preceptor has not reviewed this week yet.</p>';
+      }
+      if (r.journal) {
+        var j = r.journal;
+        html += '<div class="rep-sec">Reflective journal <span class="tag fac" style="margin-left:6px">College only</span></div>' +
+          '<p class="note" style="margin:0 0 8px">The preceptor does not see this.</p>' +
+          (j.unit ? '<p class="note" style="margin:0 0 6px"><b>Unit / Department:</b> ' + esc(j.unit) + '</p>' : '') +
+          '<p class="note" style="margin:0 0 10px"><b>Skills practised:</b> ' + esc(j.skills.join(', ') || '—') + '</p>' +
+          j.answers.map(function (a) { return '<div class="strong" style="margin-top:10px">' + esc(a.title) + '</div><div class="rep-text">' + esc(a.text) + '</div>'; }).join('');
+      } else if (r.days.length) {
+        html += '<div class="rep-sec">Reflective journal</div><p class="note" style="margin:0">No journal with this week (it was sent before the journal was added to the form).</p>';
       }
       html += '<div class="rep-sec">Week number</div><p class="note" style="margin:0 0 8px">Counted automatically. Only change it if the student ' +
         'reported earlier weeks outside this system; their later weeks then count on from this number.</p>' +

@@ -67,6 +67,9 @@ textarea{min-height:150px;resize:vertical}
 .week-range{display:inline-block;margin-top:8px;background:#e8ebf5;color:#060c2c;border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
 .check input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.skill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin:4px 0 6px}
+.j-q{margin-top:22px}.j-q h3{font-size:16px;margin:0 0 4px}.j-q .desc{margin:0 0 8px}
+.private{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.02em;background:#eef6ff;color:#1d4f91;border:1px solid #c7ddf7;border-radius:999px;padding:2px 10px;margin-left:8px;vertical-align:middle}
 .week-auto{min-height:46px;display:flex;align-items:center;padding:8px 14px;border:1px solid #cfd5e3;border-radius:8px;background:#f1f3f8;color:#060c2c;font-weight:700;font-size:16px}
 .week-auto.empty{color:#6b7280;font-weight:400;font-size:15px}
 .week-auto-hint{font-size:13px;color:#5b6476;margin:6px 0 0}
@@ -164,14 +167,14 @@ window.google = { script: { run: (function () {
   <input type="hidden" id="batch-id" value="">
   <p class="eyebrow" id="batch-name">Loading your placement batch…</p>
   <h1>Weekly Placement Report</h1>
-  <p class="lead">Enter your name and email, enter your shifts for one week, and write one summary of your activities. Your hours are calculated as you type.</p>
+  <p class="lead">Enter your name and email, enter your shifts for one week, write a summary of your activities and your weekly reflective journal. Your hours are calculated as you type.</p>
   <div id="page-error" class="notice error" role="alert" hidden></div>
 
   <form id="placement-form" novalidate>
   <!-- STEP 1: identity -->
   <section class="panel" aria-labelledby="id-title" id="identity">
     <h2 id="id-title"><span class="step" aria-hidden="true">1</span>Personal Verification</h2>
-    <p class="desc">Enter your name and college email exactly as you registered with EICC.</p>
+    <p class="desc">Enter your name and your college email (for example, name@eiccollege.ca).</p>
     <div id="identity-entry">
       <div class="grid2">
         <div class="field"><label for="student-name">First Name/Last Name</label>
@@ -255,9 +258,22 @@ window.google = { script: { run: (function () {
       <p class="field-error" id="weekly-summary-error" hidden></p></div>
   </section>
 
-  <!-- STEP 5: declaration -->
+  <!-- STEP 5: reflective journal (college only) -->
+  <section class="panel" aria-labelledby="journal-title" id="journal-panel">
+    <h2 id="journal-title"><span class="step" aria-hidden="true">5</span>Weekly Reflective Journal<span class="private">For the college only</span></h2>
+    <p class="desc">Reflect on what you did, learned and would improve this week. <b>Your preceptor does not see your journal</b>; only the college does.</p>
+    <p class="notice info" style="margin:0 0 6px">Use professional language and pseudonyms (for example, Client A). Never include a client's name or anything that could identify them.</p>
+    <p class="notice info" id="journal-kept" hidden>You are correcting this week, so the journal you already sent for it is kept. You do not need to write it again.</p>
+    <div id="journal-fields">
+      <div class="field" style="margin-top:16px;max-width:460px"><label for="j-unit">Unit / Department <span class="hint" style="display:inline">(optional)</span></label>
+        <input id="j-unit" maxlength="160" autocomplete="off"><p class="field-error" id="j-unit-error" hidden></p></div>
+      <div id="j-questions"></div>
+    </div>
+  </section>
+
+  <!-- STEP 6: declaration -->
   <section class="panel" aria-labelledby="confirm-title">
-    <h2 id="confirm-title"><span class="step" aria-hidden="true">5</span>Type Your Full Name To Sign</h2>
+    <h2 id="confirm-title"><span class="step" aria-hidden="true">6</span>Type Your Full Name To Sign</h2>
     <label class="check"><input type="checkbox" id="declaration" aria-describedby="declaration-error"><span>I confirm that my reported hours and activities are accurate.</span></label>
     <p class="field-error" id="declaration-error" hidden></p>
     <div class="field" style="margin-top:16px;max-width:460px"><label for="signature">Signature</label>
@@ -288,7 +304,8 @@ window.google = { script: { run: (function () {
 
 <script>
 const EICC_PORTAL_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52,"maxWeekHours":45};
+const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52,"maxWeekHours":45,"journal":3000,"journalMin":10,"unit":160};
+const EICC_JOURNAL = {"skills":["Personal hygiene / ADLs","Mobility / transfers","Nutrition / hydration","Infection prevention and control","Communication","Documentation / reporting","Safety / emergency response","Palliative care","Cognitive / mental health support"],"questions":[{"key":"skillsNote","title":"1. Care Activities and PSW Competencies","prompt":"Briefly explain how you performed at least two of the skills you ticked."},{"key":"experience","title":"2. Significant Experience and Application of Theory","prompt":"Describe one experience, how you felt, what went well, challenges faced and how classroom learning guided your actions."},{"key":"professionalism","title":"3. Professionalism, Communication and Ethical Practice","prompt":"How did you communicate with clients, families and the team, and demonstrate respect, consent, dignity, confidentiality and cultural sensitivity?"},{"key":"safety","title":"4. Health, Safety and Infection Prevention","prompt":"How did you protect yourself and clients? Identify any risks or incidents and your response or reporting."},{"key":"selfAssessment","title":"5. Self-Assessment, Feedback and Improvement Plan","prompt":"Identify a strength, an area for improvement, feedback received and one action you will take next week."}]};
 function eiccPortalName_(input) {
   // Hyphens, apostrophes, periods and accents are ignored, so "Tunde-Sule" = "Tunde Sule"
   // and "Nuñez" = "Nunez". (The email must still match exactly.)
@@ -451,6 +468,10 @@ function eiccPortalCheck_(raw, options) {
   }
   if (summary.length > EICC_PORTAL_LIMITS.summary) add('weeklySummary', `Shorten your summary to ${EICC_PORTAL_LIMITS.summary} characters or fewer.`);
   if (reason.length > EICC_PORTAL_LIMITS.reason) add('zeroHoursReason', `Shorten your reason to ${EICC_PORTAL_LIMITS.reason} characters or fewer.`);
+  // Reflective journal: required for a new worked week when asked (the portal); a correction keeps the journal already sent.
+  const journalCheck = zeroHourWeek ? { errors: [], journal: null }
+    : eiccPortalJournalCheck_(raw.journal, Boolean(options && options.requireJournal) && !raw.correctionOf);
+  journalCheck.errors.forEach(e => errors.push(e));
   if (raw.declaration !== true) add('declaration', 'Tick the box to confirm your hours and activities are accurate.');
   if (signature.length < 2 || signature.length > EICC_PORTAL_LIMITS.signature) add('signature', 'Type your full legal name to sign.');
 
@@ -460,7 +481,8 @@ function eiccPortalCheck_(raw, options) {
     zeroHourWeek, shifts, totalMinutes,
     weeklySummary: zeroHourWeek ? '' : summary,
     zeroHoursReason: zeroHourWeek ? reason : '',
-    declaration: true, signature
+    declaration: true, signature,
+    journal: journalCheck.journal
   }};
 }
 function eiccPortalWeekNumbers_(weeks) {
@@ -503,6 +525,28 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   const list = (placements || []).filter(p => String(p.type || '').trim().toLowerCase() === t);
   return t && list.length ? eiccPortalPlacementForWeek_(list, weekStart) : null;
 }
+function eiccPortalJournalCheck_(raw, required) {
+  const errors = [];
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const text = v => String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim();
+  const skills = EICC_JOURNAL.skills.filter(s => Array.isArray(r.skills) && r.skills.indexOf(s) >= 0);
+  const unit = eiccPortalCleanName_(r.unit);
+  const answers = {};
+  EICC_JOURNAL.questions.forEach(q => { answers[q.key] = text(r[q.key]); });
+  const anything = skills.length || unit || EICC_JOURNAL.questions.some(q => answers[q.key]);
+  if (!anything && !required) return { errors, journal: null };
+  if (!skills.length) errors.push({ field: 'j-skills', message: 'Journal: tick at least one skill you practised this week.' });
+  EICC_JOURNAL.questions.forEach(q => {
+    const v = answers[q.key];
+    if (v.length < EICC_PORTAL_LIMITS.journalMin) errors.push({ field: 'j-' + q.key, message: `Journal: answer "${q.title.replace(/^\d+\.\s*/, '')}" in a sentence or two.` });
+    else if (v.length > EICC_PORTAL_LIMITS.journal) errors.push({ field: 'j-' + q.key, message: `Journal: shorten "${q.title.replace(/^\d+\.\s*/, '')}" to ${EICC_PORTAL_LIMITS.journal} characters or fewer.` });
+  });
+  if (unit.length > EICC_PORTAL_LIMITS.unit) errors.push({ field: 'j-unit', message: 'Journal: shorten the unit or department.' });
+  return { errors, journal: errors.length ? null : Object.assign({ unit, skills }, answers) };
+}
+function eiccPortalLooseEmail_(input) {
+  return eiccPortalEmail_(input).replace(/^mailto:/, '').replace(/[\s<>"']/g, '').replace(/\.+$/, '');
+}
 </script>
 <script>
 (function () {
@@ -510,9 +554,11 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   var $ = function (id) { return document.getElementById(id); };
   var DAYS = EICC_PORTAL_DAYS;
   var FIELD_INPUT = { placement:'place-options', weekNumber:'week-number', lastWorkedDate:'last-worked', zeroHourWeek:'zero-week', zeroHoursReason:'zero-reason',
-    weeklySummary:'weekly-summary', declaration:'declaration', signature:'signature' };
+    weeklySummary:'weekly-summary', declaration:'declaration', signature:'signature', 'j-unit':'j-unit', 'j-skills':'j-skill-0' };
   var FIELD_ERROR = { placement:'place-error', weekNumber:'week-number-error', lastWorkedDate:'last-worked-error', zeroHourWeek:'zero-week-error',
-    zeroHoursReason:'zero-reason-error', weeklySummary:'weekly-summary-error', declaration:'declaration-error', signature:'signature-error', shifts:'shifts-error' };
+    zeroHoursReason:'zero-reason-error', weeklySummary:'weekly-summary-error', declaration:'declaration-error', signature:'signature-error', shifts:'shifts-error',
+    'j-unit':'j-unit-error', 'j-skills':'j-skills-error' };
+  EICC_JOURNAL.questions.forEach(function (q) { FIELD_INPUT['j-' + q.key] = 'j-' + q.key; FIELD_ERROR['j-' + q.key] = 'j-' + q.key + '-error'; });
   var st = { batchId: $('batch-id').value || new URLSearchParams(location.search).get('batch') || '', today: localToday(), session: null, identity: null, resigned: false, taken: {}, touched: {}, attempted: false,
     busy: false, requestId: newId(), receipt: null, dirty: false, corrections: [], correction: null,
     numbered: [], placements: [], placeChoice: '', placeWeek: '' };
@@ -570,6 +616,34 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
       '<p class="shift-error" id="err-' + i + '" hidden></p></div>';
   }).join('');
 
+  // Reflective journal: the template's tick boxes and five questions.
+  (function () {
+    var esc = function (t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+    var q1 = EICC_JOURNAL.questions[0];
+    var html = '<div class="j-q" role="group" aria-labelledby="j-q-skills"><h3 id="j-q-skills">' + esc(q1.title) + '</h3>' +
+      '<p class="desc">Tick the skills you practised this week.</p><div class="skill-grid">' +
+      EICC_JOURNAL.skills.map(function (s, i) {
+        return '<label class="check"><input type="checkbox" id="j-skill-' + i + '" value="' + esc(s) + '" aria-describedby="j-skills-error"><span>' + esc(s) + '</span></label>';
+      }).join('') + '</div><p class="field-error" id="j-skills-error" hidden></p></div>';
+    html += EICC_JOURNAL.questions.map(function (q, i) {
+      return '<div class="' + (i ? 'j-q' : 'field') + '"' + (i ? '' : ' style="margin-top:14px"') + '>' + (i ? '<h3>' + esc(q.title) + '</h3>' : '') +
+        '<label for="j-' + q.key + '"' + (i ? ' class="desc" style="display:block;font-weight:400"' : '') + '>' + esc(q.prompt) + '</label>' +
+        '<textarea id="j-' + q.key + '" rows="4" maxlength="' + EICC_PORTAL_LIMITS.journal + '" aria-describedby="j-' + q.key + '-error"></textarea>' +
+        '<p class="field-error" id="j-' + q.key + '-error" hidden></p></div>';
+    }).join('');
+    $('j-questions').innerHTML = html;
+  })();
+  function journal() {
+    var j = { unit: $('j-unit').value, skills: EICC_JOURNAL.skills.filter(function (_, i) { return $('j-skill-' + i).checked; }) };
+    EICC_JOURNAL.questions.forEach(function (q) { j[q.key] = $('j-' + q.key).value; });
+    return j;
+  }
+  function clearJournal() {
+    $('j-unit').value = '';
+    EICC_JOURNAL.skills.forEach(function (_, i) { $('j-skill-' + i).checked = false; });
+    EICC_JOURNAL.questions.forEach(function (q) { $('j-' + q.key).value = ''; });
+  }
+
   /* ---------- state -> payload -> validation ---------- */
   // Times are typed freely ("8am", "4:30 pm", "20:30"); the payload carries HH:MM, or the
   // typed text when it cannot be read, so the shared check can say what to fix.
@@ -590,7 +664,8 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
       declaration: $('declaration').checked,
       signature: $('signature').value,
       correctionOf: st.correction ? st.correction.recordId : '',
-      placementType: st.placeChoice || ''
+      placementType: st.placeChoice || '',
+      journal: st.correction ? null : journal() // a correction keeps the journal already sent
     };
   }
   // Week numbers count the weeks the student reported, in date order (worked out, not picked).
@@ -622,7 +697,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   function chosenPlacement(weekStart) { return st.placeChoice ? placeOf(st.placeChoice, weekStart) : null; }
   function validate() {
     var p = payload();
-    var result = eiccPortalCheck_(p, { today: st.today, weeks: countedWeeks() });
+    var result = eiccPortalCheck_(p, { today: st.today, weeks: countedWeeks(), requireJournal: true });
     var weekStart = eiccPortalDate_(p.lastWorkedDate) ? eiccPortalMonday_(p.lastWorkedDate) : '';
     if (st.session && weekStart && !st.correction) {
       var cp = chosenPlacement(weekStart);
@@ -701,6 +776,9 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     $('shifts-panel').classList.toggle('is-off', p.zeroHourWeek);
     $('shifts-off-note').hidden = !p.zeroHourWeek;
     $('summary-panel').hidden = p.zeroHourWeek;
+    $('journal-panel').hidden = p.zeroHourWeek;
+    $('journal-kept').hidden = !st.correction;
+    $('journal-fields').hidden = Boolean(st.correction);
     var len = $('weekly-summary').value.length;
     $('summary-count').textContent = len > 4000 ? len + ' / ' + EICC_PORTAL_LIMITS.summary : '';
 
@@ -740,6 +818,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
   form.addEventListener('input', function () { st.dirty = true; hideReview(); render(); });
   form.addEventListener('change', function (ev) {
     if (ev.target.name === 'place-type') { st.placeChoice = ev.target.value; st.touched.placement = true; render(); return; }
+    if (/^j-skill-\d+$/.test(ev.target.id || '')) { st.touched['j-skills'] = true; render(); return; }
     var id = ev.target.id;
     Object.keys(FIELD_INPUT).forEach(function (f) { if (FIELD_INPUT[f] === id) st.touched[f] = true; });
     if (id === 'zero-week' || id === 'week-number') st.touched.lastWorkedDate = st.touched.lastWorkedDate || Boolean($('last-worked').value);
@@ -765,7 +844,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
 
   /* ---------- identity ---------- */
   function identityInputs() {
-    var name = eiccPortalCleanName_($('student-name').value), email = eiccPortalEmail_($('student-email').value), ok = true;
+    var name = eiccPortalCleanName_($('student-name').value), email = eiccPortalLooseEmail_($('student-email').value), ok = true;
     setError('student-name', 'student-name-error', name.length >= 2 ? '' : 'Enter your full name as registered with EICC.');
     setError('student-email', 'student-email-error', eiccPortalIsEmail_(email) ? '' : 'Enter a valid email address, like name@example.com.');
     if (name.length < 2 || !eiccPortalIsEmail_(email)) ok = false;
@@ -874,6 +953,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
       ['Last Day Worked', fmtDate(d.lastWorkedDate, { weekday: 'long', year: 'numeric' })],
       ['Total Hours', d.zeroHourWeek ? 'No hours this week' : eiccPortalDuration_(d.totalMinutes) + ' over ' + days.length + ' day' + (days.length === 1 ? '' : 's')]]);
     days.forEach(function (s) { rows.push([s.day, eiccPortalTime12_(s.start) + ' – ' + eiccPortalTime12_(s.end) + ' · ' + eiccPortalDuration_(s.minutes)]); });
+    if (d.journal) rows.push(['Reflective Journal', 'Written (' + d.journal.skills.length + ' skill' + (d.journal.skills.length === 1 ? '' : 's') + ' ticked). For the college only; not sent to your preceptor.']);
     $('review-list').innerHTML = '';
     rows.forEach(function (r) {
       var dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -948,7 +1028,7 @@ function eiccPortalPlacementOfType_(placements, type, weekStart) {
     st.receipt = null; st.requestId = newId(); st.attempted = false; st.touched = {}; st.dirty = false;
     ['week-number', 'last-worked', 'weekly-summary', 'zero-reason'].forEach(function (id) { $(id).value = ''; });
     DAYS.forEach(function (_, i) { $('start-' + i).value = ''; $('end-' + i).value = ''; });
-    $('zero-week').checked = false; $('declaration').checked = false;
+    $('zero-week').checked = false; $('declaration').checked = false; clearJournal();
     $('log-fields').disabled = false; $('done').hidden = true; $('submit-actions').hidden = false; $('error-summary').hidden = true;
     render(); $('last-worked').focus();
   });
