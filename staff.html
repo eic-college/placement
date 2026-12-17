@@ -838,7 +838,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         kv('Submitted', esc(r.submitted) + (r.corrections ? '<div class="muted">Corrected ' + esc(plural(r.corrections, 'time')) + '</div>' : '')) +
         kv('Sent to preceptor', esc(r.emailed || 'Not yet')) + '</dl>';
       if (r.edit) html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 6px"><button type="button" class="btn sec" id="rep-edit">Edit report</button>' +
-        '<span class="muted">Fix a mistake in this signed week. The new PDF replaces the old one.</span></div>';
+        '<span class="muted">Fix a mistake in this signed week. A new PDF replaces the old one within a few minutes.</span></div>';
       if (r.amendments && r.amendments.length) html += '<div class="rep-sec">Amended after signing</div>' + r.amendments.map(function (a) {
         return '<p class="note" style="margin:0 0 4px"><b>' + esc(a.by) + '</b>, ' + esc(a.when) + ': ' + esc(a.reason) + '</p>'; }).join('');
       if (r.days.length) {
@@ -896,7 +896,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
   // Edit a signed report: times, summary, hours confirmed and journal. Needs a reason, which is printed on the new PDF.
   function editReport(r, reportModal) {
     var e = r.edit, j = r.journal;
-    var body = '<p>Change what was wrong, give the reason, then <b>Update</b>. The new PDF replaces the old one and says it was ' +
+    var body = '<p>Change what was wrong, give the reason, then <b>Update</b>. Within a few minutes a new PDF replaces the old one; it says it was ' +
       'amended after the preceptor signed (your name, the date and the reason). The values before your change are kept.</p>' +
       '<div class="rep-sec">Daily times</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th></tr></thead><tbody>' +
       e.days.map(function (d, i) {
@@ -926,7 +926,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         }
         return call('editReport', state.batch, r.recordId, changes).then(function (out) {
           if (reportModal) reportModal.remove();
-          toast(out.changed.length ? 'Report updated. The new PDF replaced the old one.' : 'Nothing changed.');
+          toast(out.changed.length ? 'Report updated. The new PDF replaces the old one within a few minutes.' : 'Nothing changed.');
           showStudent(r.student);
         });
       } });
