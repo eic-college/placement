@@ -167,7 +167,7 @@ window.google = { script: { run: (function () {
   <input type="hidden" id="batch-id" value="">
   <p class="eyebrow" id="batch-name">Loading your placement batch…</p>
   <h1>Weekly Placement Report</h1>
-  <p class="lead">Enter your name and email, enter your shifts for one week, write a summary of your activities and your weekly reflective journal. Your hours are calculated as you type.</p>
+  <p class="lead">Enter your name and email, enter your shifts for one week, and write a summary of your activities<span id="lead-journal" hidden> and your weekly reflective journal</span>. Your hours are calculated as you type.</p>
   <div id="page-error" class="notice error" role="alert" hidden></div>
 
   <form id="placement-form" novalidate>
@@ -273,7 +273,7 @@ window.google = { script: { run: (function () {
 
   <!-- STEP 6: declaration -->
   <section class="panel" aria-labelledby="confirm-title">
-    <h2 id="confirm-title"><span class="step" aria-hidden="true">6</span>Type Your Full Name To Sign</h2>
+    <h2 id="confirm-title"><span class="step" aria-hidden="true" id="sign-step">5</span>Type Your Full Name To Sign</h2>
     <label class="check"><input type="checkbox" id="declaration" aria-describedby="declaration-error"><span>I confirm that my reported hours and activities are accurate.</span></label>
     <p class="field-error" id="declaration-error" hidden></p>
     <div class="field" style="margin-top:16px;max-width:460px"><label for="signature">Signature</label>
@@ -304,7 +304,7 @@ window.google = { script: { run: (function () {
 
 <script>
 const EICC_PORTAL_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52,"maxWeekHours":45,"journal":3000,"journalMin":10,"unit":160};
+const EICC_PORTAL_LIMITS = {"name":160,"email":254,"signature":160,"summary":10000,"reason":3000,"maxWeek":52,"maxWeekHours":54,"journal":3000,"journalMin":10,"unit":160};
 const EICC_JOURNAL = {"skills":["Personal hygiene / ADLs","Mobility / transfers","Nutrition / hydration","Infection prevention and control","Communication","Documentation / reporting","Safety / emergency response","Palliative care","Cognitive / mental health support"],"questions":[{"key":"skillsNote","title":"1. Care Activities and PSW Competencies","prompt":"Briefly explain how you performed at least two of the skills you ticked."},{"key":"experience","title":"2. Significant Experience and Application of Theory","prompt":"Describe one experience, how you felt, what went well, challenges faced and how classroom learning guided your actions."},{"key":"professionalism","title":"3. Professionalism, Communication and Ethical Practice","prompt":"How did you communicate with clients, families and the team, and demonstrate respect, consent, dignity, confidentiality and cultural sensitivity?"},{"key":"safety","title":"4. Health, Safety and Infection Prevention","prompt":"How did you protect yourself and clients? Identify any risks or incidents and your response or reporting."},{"key":"selfAssessment","title":"5. Self-Assessment, Feedback and Improvement Plan","prompt":"Identify a strength, an area for improvement, feedback received and one action you will take next week."}]};
 function eiccPortalName_(input) {
   // Hyphens, apostrophes, periods and accents are ignored, so "Tunde-Sule" = "Tunde Sule"
@@ -454,7 +454,7 @@ function eiccPortalCheck_(raw, options) {
     if (dateOk && today && weekStart > today) add('lastWorkedDate', 'This week has not started yet.');
   } else {
     if (!filled && !rowErrors) add('shifts', 'Enter the start and end time for each day you worked, or tick "I did not work this week".');
-    // EICC rule (facility and community): at most 45 placement hours in one week.
+    // EICC rule (facility and community): at most 54 placement hours in one week.
     if (totalMinutes > EICC_PORTAL_LIMITS.maxWeekHours * 60) {
       add('shifts', `The maximum hours cannot be more than ${EICC_PORTAL_LIMITS.maxWeekHours} hours in a week. This week adds up to ${eiccPortalDuration_(totalMinutes)}.`, { overLimit: true });
     }
@@ -561,7 +561,7 @@ function eiccPortalLooseEmail_(input) {
   EICC_JOURNAL.questions.forEach(function (q) { FIELD_INPUT['j-' + q.key] = 'j-' + q.key; FIELD_ERROR['j-' + q.key] = 'j-' + q.key + '-error'; });
   var st = { batchId: $('batch-id').value || new URLSearchParams(location.search).get('batch') || '', today: localToday(), session: null, identity: null, resigned: false, taken: {}, touched: {}, attempted: false,
     busy: false, requestId: newId(), receipt: null, dirty: false, corrections: [], correction: null,
-    numbered: [], placements: [], placeChoice: '', placeWeek: '' };
+    numbered: [], placements: [], placeChoice: '', placeWeek: '', journalOn: false };
   var WEEK_MESSAGES = {
     RECORDED: 'You have already submitted the week of {w}. Contact EICC if it needs a correction.',
     PROCESSING: 'Your log for the week of {w} was already received and is being processed.',
@@ -665,7 +665,7 @@ function eiccPortalLooseEmail_(input) {
       signature: $('signature').value,
       correctionOf: st.correction ? st.correction.recordId : '',
       placementType: st.placeChoice || '',
-      journal: st.correction ? null : journal() // a correction keeps the journal already sent
+      journal: st.journalOn && !st.correction ? journal() : null // a correction keeps the journal already sent
     };
   }
   // Week numbers count the weeks the student reported, in date order (worked out, not picked).
@@ -697,7 +697,7 @@ function eiccPortalLooseEmail_(input) {
   function chosenPlacement(weekStart) { return st.placeChoice ? placeOf(st.placeChoice, weekStart) : null; }
   function validate() {
     var p = payload();
-    var result = eiccPortalCheck_(p, { today: st.today, weeks: countedWeeks(), requireJournal: true });
+    var result = eiccPortalCheck_(p, { today: st.today, weeks: countedWeeks(), requireJournal: st.journalOn });
     var weekStart = eiccPortalDate_(p.lastWorkedDate) ? eiccPortalMonday_(p.lastWorkedDate) : '';
     if (st.session && weekStart && !st.correction) {
       var cp = chosenPlacement(weekStart);
@@ -715,7 +715,7 @@ function eiccPortalLooseEmail_(input) {
     return { p: p, errors: result.errors, data: result.data, weekStart: weekStart };
   }
   function visible(err) {
-    if (st.attempted || err.overLimit) return true; // the 45-hour limit shows as soon as it is passed
+    if (st.attempted || err.overLimit) return true; // the weekly hours limit shows as soon as it is passed
     if (err.field === 'placement') return Boolean(st.touched.lastWorkedDate || st.touched.placement);
     if (/^shift-\d$/.test(err.field)) return st.touched[err.field];
     return st.touched[err.field];
@@ -776,7 +776,9 @@ function eiccPortalLooseEmail_(input) {
     $('shifts-panel').classList.toggle('is-off', p.zeroHourWeek);
     $('shifts-off-note').hidden = !p.zeroHourWeek;
     $('summary-panel').hidden = p.zeroHourWeek;
-    $('journal-panel').hidden = p.zeroHourWeek;
+    $('journal-panel').hidden = p.zeroHourWeek || !st.journalOn;
+    $('lead-journal').hidden = !st.journalOn;
+    $('sign-step').textContent = st.journalOn ? '6' : '5';
     $('journal-kept').hidden = !st.correction;
     $('journal-fields').hidden = Boolean(st.correction);
     var len = $('weekly-summary').value.length;
@@ -1037,7 +1039,7 @@ function eiccPortalLooseEmail_(input) {
   render();
   if (!st.batchId) { pageError('Please open the portal using the link for your placement batch (it ends with ?batch=…).'); form.hidden = true; return; }
   call('getPortalBatchDetails', st.batchId).then(function (r) {
-    $('batch-name').textContent = r.batchName; if (r.today) st.today = r.today; render();
+    $('batch-name').textContent = r.batchName; if (r.today) st.today = r.today; st.journalOn = Boolean(r.journal); render();
   }, function (err) { pageError(err.message || 'This placement batch is unavailable. Please contact EICC.'); form.hidden = true; });
 })();
 </script>

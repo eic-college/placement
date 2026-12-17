@@ -541,13 +541,24 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       '<p class="note">The date this batch\'s facility placements start. It is used as the start of a student\'s facility placement when you add ' +
       'their community placement. (Week numbers are counted automatically: each student\'s weeks are numbered in the order they worked them.)</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><input class="input" type="date" id="start-date" value="' + esc(o.startDate || '') + '" style="max-width:220px">' +
-      '<button type="button" class="btn" id="save-start">Save date</button></div></div></div>';
+      '<button type="button" class="btn" id="save-start">Save date</button></div></div></div>' +
+      '<div class="card" style="margin-top:16px"><div class="section-title">Weekly reflective journal</div><div style="padding:14px 16px">' +
+      '<p class="note">When this is on, students in this batch also write the PSW weekly reflective journal on the form, for each week they worked. ' +
+      'The preceptor never sees it. Staff read it under View report, and it is added to the end of the signed PDF.</p>' +
+      '<label class="checkline"><input type="checkbox" id="journal-on"' + (o.journalOn ? ' checked' : '') + '><span><b>Students write the weekly reflective journal</b><br>' +
+      '<span class="muted">' + (o.journalOn ? 'On for ' : 'Off for ') + esc(state.batch) + '</span></span></label></div></div>';
     $('save-start').onclick = function () {
       var b = $('save-start'), d = $('start-date').value;
       if (!d) { toast('Please choose a date first.'); return; }
       b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Saving…';
       call('setStartDate', state.batch, d).then(function (fresh) { state.overview = fresh; toast('Placement start date saved.'); renderBatch(fresh); })
         .catch(function (e) { b.disabled = false; b.textContent = 'Save date'; if (!e || !e.quiet) toast((e && e.message) || 'Could not save.'); });
+    };
+    $('journal-on').onchange = function () {
+      var box = $('journal-on'), on = box.checked;
+      box.disabled = true;
+      call('setJournal', state.batch, on).then(function (fresh) { state.overview = fresh; toast('Reflective journal turned ' + (on ? 'on' : 'off') + '.'); renderBatch(fresh); })
+        .catch(function (e) { box.disabled = false; box.checked = !on; if (!e || !e.quiet) toast((e && e.message) || 'Could not save.'); });
     };
     $('copy-link').onclick = function () {
       var done = function () { toast('Student link copied.'); };
@@ -826,6 +837,10 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         kv('Preceptor', esc(r.preceptor) + '<div class="muted">' + esc(r.preceptorEmail) + '</div>') +
         kv('Submitted', esc(r.submitted) + (r.corrections ? '<div class="muted">Corrected ' + esc(plural(r.corrections, 'time')) + '</div>' : '')) +
         kv('Sent to preceptor', esc(r.emailed || 'Not yet')) + '</dl>';
+      if (r.edit) html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 6px"><button type="button" class="btn sec" id="rep-edit">Edit report</button>' +
+        '<span class="muted">Fix a mistake in this signed week. The new PDF replaces the old one.</span></div>';
+      if (r.amendments && r.amendments.length) html += '<div class="rep-sec">Amended after signing</div>' + r.amendments.map(function (a) {
+        return '<p class="note" style="margin:0 0 4px"><b>' + esc(a.by) + '</b>, ' + esc(a.when) + ': ' + esc(a.reason) + '</p>'; }).join('');
       if (r.days.length) {
         html += '<div class="rep-sec">Daily hours</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Hours</th></tr></thead><tbody>' +
           r.days.map(function (d) {
@@ -870,12 +885,51 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         }).catch(function (e) { btn.disabled = false; btn.textContent = 'Try again'; if (!e || !e.quiet) toast((e && e.message) || 'Could not save.'); });
       };
       m.querySelector('#rep-week-save').onclick = function () { saveWeek(m.querySelector('#rep-week').value, this); };
+      if (m.querySelector('#rep-edit')) m.querySelector('#rep-edit').onclick = function () { editReport(r, m); };
       if (m.querySelector('#rep-week-auto')) m.querySelector('#rep-week-auto').onclick = function () { saveWeek('', this); };
     }).catch(function (e) {
       var box = m.querySelector('#rep-body');
       if (e && e.quiet) { m.remove(); return; }
       if (box) { box.className = 'err'; box.textContent = (e && e.message) || 'Could not load the report.'; }
     });
+  }
+  // Edit a signed report: times, summary, hours confirmed and journal. Needs a reason, which is printed on the new PDF.
+  function editReport(r, reportModal) {
+    var e = r.edit, j = r.journal;
+    var body = '<p>Change what was wrong, give the reason, then <b>Update</b>. The new PDF replaces the old one and says it was ' +
+      'amended after the preceptor signed (your name, the date and the reason). The values before your change are kept.</p>' +
+      '<div class="rep-sec">Daily times</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th></tr></thead><tbody>' +
+      e.days.map(function (d, i) {
+        return '<tr><td>' + esc(d.label) + '</td><td><input class="input" type="time" id="ed-s' + i + '" value="' + esc(d.start) + '" aria-label="' + esc(d.day) + ' start"></td>' +
+          '<td><input class="input" type="time" id="ed-e' + i + '" value="' + esc(d.end) + '" aria-label="' + esc(d.day) + ' end"></td></tr>';
+      }).join('') + '</tbody></table><p class="help">Leave both times empty for a day not worked. Hours are worked out from the times.</p>' +
+      field('ed-summary', 'Summary of activities', e.summary, 'area') +
+      field('ed-verified', 'Hours confirmed by the preceptor', e.verifiedHours, 'number', 'Leave as it is unless the change affects what the preceptor confirmed. If they confirmed the student\'s total, it follows the new times.');
+    if (j) {
+      body += '<div class="rep-sec">Reflective journal (college only)</div>' + field('ed-unit', 'Unit / Department', j.unit) +
+        '<div class="field"><label>Skills practised</label><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px">' + e.journalSkills.map(function (s, i) {
+          return '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0"><input type="checkbox" id="ed-sk' + i + '"' + (j.skills.indexOf(s) >= 0 ? ' checked' : '') + '><span>' + esc(s) + '</span></label>';
+        }).join('') + '</div></div>' +
+        j.answers.map(function (a, i) { return field('ed-j' + i, a.title, a.text, 'area'); }).join('');
+    }
+    body += field('ed-reason', 'Reason for the change (printed on the PDF)', '', 'area', 'For example: the student entered 4 PM instead of 4 AM; confirmed with the preceptor by phone.');
+    var before = e.verifiedHours;
+    modal({ title: 'Edit ' + r.student + ': Week ' + r.week, ok: 'Update', wide: true, body: body,
+      onOk: function () {
+        var changes = { reason: val('ed-reason'), summary: val('ed-summary'),
+          days: e.days.map(function (_, i) { return { start: val('ed-s' + i), end: val('ed-e' + i) }; }) };
+        var v = val('ed-verified');
+        if (String(v) !== String(before)) changes.verifiedHours = v;
+        if (j) {
+          changes.journal = { unit: val('ed-unit'), skills: e.journalSkills.filter(function (_, i) { return document.getElementById('ed-sk' + i).checked; }) };
+          e.journalKeys.forEach(function (k, i) { changes.journal[k] = val('ed-j' + i); });
+        }
+        return call('editReport', state.batch, r.recordId, changes).then(function (out) {
+          if (reportModal) reportModal.remove();
+          toast(out.changed.length ? 'Report updated. The new PDF replaced the old one.' : 'Nothing changed.');
+          showStudent(r.student);
+        });
+      } });
   }
   function openPdf(btn) {
     var win = window.open('', '_blank');
