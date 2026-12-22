@@ -840,7 +840,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       if (r.edit) html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 6px"><button type="button" class="btn sec" id="rep-edit">Edit report</button>' +
         '<span class="muted">Fix a mistake in this signed week. A new PDF replaces the old one within a few minutes.</span></div>';
       if (r.amendments && r.amendments.length) html += '<div class="rep-sec">Amended after signing</div>' + r.amendments.map(function (a) {
-        return '<p class="note" style="margin:0 0 4px"><b>' + esc(a.by) + '</b>, ' + esc(a.when) + ': ' + esc(a.reason) + '</p>'; }).join('');
+        return '<p class="note" style="margin:0 0 4px"><b>' + esc(a.by) + '</b>, ' + esc(a.when) + (a.reason ? ': ' + esc(a.reason) : '') + '</p>'; }).join('');
       if (r.days.length) {
         html += '<div class="rep-sec">Daily hours</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th><th class="r">Hours</th></tr></thead><tbody>' +
           r.days.map(function (d) {
@@ -896,8 +896,8 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
   // Edit a signed report: times, summary, hours confirmed and journal. Needs a reason, which is printed on the new PDF.
   function editReport(r, reportModal) {
     var e = r.edit, j = r.journal;
-    var body = '<p>Change what was wrong, give the reason, then <b>Update</b>. Within a few minutes a new PDF replaces the old one; it says it was ' +
-      'amended after the preceptor signed (your name, the date and the reason). The values before your change are kept.</p>' +
+    var body = '<p>Change what was wrong, then <b>Update</b>. Within a few minutes a new PDF replaces the old one; it notes that it was ' +
+      'amended after the preceptor signed (your name and the date). The values before your change are kept.</p>' +
       '<div class="rep-sec">Daily times</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th></tr></thead><tbody>' +
       e.days.map(function (d, i) {
         return '<tr><td>' + esc(d.label) + '</td><td><input class="input" type="time" id="ed-s' + i + '" value="' + esc(d.start) + '" aria-label="' + esc(d.day) + ' start"></td>' +
@@ -912,7 +912,7 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
         }).join('') + '</div></div>' +
         j.answers.map(function (a, i) { return field('ed-j' + i, a.title, a.text, 'area'); }).join('');
     }
-    body += field('ed-reason', 'Reason for the change (printed on the PDF)', '', 'area', 'For example: the student entered 4 PM instead of 4 AM; confirmed with the preceptor by phone.');
+    body += field('ed-reason', 'Reason for the change (optional)', '', 'area', 'For staff records only (kept in Staff Activity). It is not printed on the PDF.');
     var before = e.verifiedHours;
     modal({ title: 'Edit ' + r.student + ': Week ' + r.week, ok: 'Update', wide: true, body: body,
       onOk: function () {
