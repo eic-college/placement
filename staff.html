@@ -893,11 +893,11 @@ var EICC_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADgCAMAAAAKX
       if (box) { box.className = 'err'; box.textContent = (e && e.message) || 'Could not load the report.'; }
     });
   }
-  // Edit a signed report: times, summary, hours confirmed and journal. Needs a reason, which is printed on the new PDF.
+  // Edit a signed report: times, summary, hours confirmed and journal. The reason is optional; nothing about the edit is printed on the PDF.
   function editReport(r, reportModal) {
     var e = r.edit, j = r.journal;
-    var body = '<p>Change what was wrong, then <b>Update</b>. Within a few minutes a new PDF replaces the old one; it notes that it was ' +
-      'amended after the preceptor signed (your name and the date). The values before your change are kept.</p>' +
+    var body = '<p>Change what was wrong, then <b>Update</b>. Within a few minutes a new PDF replaces the old one. ' +
+      'Who changed what and when is kept for staff (here and in Staff Activity); it is not printed on the PDF.</p>' +
       '<div class="rep-sec">Daily times</div><table class="rep-table"><thead><tr><th>Day</th><th>Start</th><th>End</th></tr></thead><tbody>' +
       e.days.map(function (d, i) {
         return '<tr><td>' + esc(d.label) + '</td><td><input class="input" type="time" id="ed-s' + i + '" value="' + esc(d.start) + '" aria-label="' + esc(d.day) + ' start"></td>' +
